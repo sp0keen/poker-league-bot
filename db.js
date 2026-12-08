@@ -202,7 +202,7 @@ function getRatingPage(mode, offset, limit) {
   return db.prepare(`
     WITH game_banks AS (
       SELECT r.game_id AS game_id,
-             SUM((CASE WHEN g.buy_in > 0 THEN g.buy_in ELSE g.chip_stack END) * (1 + r.rebuys)) AS chip_bank,
+             SUM(g.chip_stack * (1 + r.rebuys)) AS chip_bank,
              SUM(g.buy_in * (1 + r.rebuys)) AS rub_bank,
              MAX(g.buy_in) AS buy_in,
              COUNT(*) AS n
@@ -331,13 +331,13 @@ function getPlayerInvested(telegramId) {
   return row.invested || 0;
 }
 
-// фишки — та же механика, но по ВСЕМ играм: в платных банк = реальный бай-ин,
-// в бесплатных — сохранённый стек этой конкретной игры (games.chip_stack)
+// Фишки — по всем играм, всегда в единицах сохранённого стартового стека.
+// Рублёвый бай-ин платной игры не смешиваем с фишками.
 function getPlayerChipsWinnings(telegramId) {
   const rows = db.prepare(`
     WITH game_banks AS (
       SELECT r.game_id AS game_id,
-             SUM((CASE WHEN g.buy_in > 0 THEN g.buy_in ELSE g.chip_stack END) * (1 + r.rebuys)) AS bank,
+             SUM(g.chip_stack * (1 + r.rebuys)) AS bank,
              COUNT(*) AS n
       FROM results r
       JOIN games g ON g.id = r.game_id
@@ -358,7 +358,7 @@ function getPlayerChipsWinnings(telegramId) {
 
 function getPlayerChipsInvested(telegramId) {
   const row = db.prepare(`
-    SELECT SUM((CASE WHEN g.buy_in > 0 THEN g.buy_in ELSE g.chip_stack END) * (1 + r.rebuys)) AS invested
+    SELECT SUM(g.chip_stack * (1 + r.rebuys)) AS invested
     FROM results r
     JOIN games g ON g.id = r.game_id
     WHERE r.telegram_id = ?

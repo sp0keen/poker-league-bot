@@ -2,6 +2,7 @@ require('dotenv').config();
 const crypto = require('crypto');
 const { Telegraf, Markup, Input } = require('telegraf');
 const { PLACEMENT_POINTS, pointsMultiplier, applyMultiplier, gamePoints } = require('./scoring');
+const { financialResult } = require('./finance');
 const {
   registerPlayer,
   getAllPlayers,
@@ -2749,20 +2750,18 @@ function statsBodyHtml(p) {
   const bestGame = bestGameRow
     ? `<a href="https://t.me/${BOT_USERNAME}?start=game_${bestGameRow.game_id}">${bestGameRow.total_points} очк.</a>`
     : '—';
-  const roiOf = (won, inv) => (inv > 0 ? Math.round(((won - inv) / inv) * 100) : null);
   const roiText = v => (v === null ? '—' : `${v > 0 ? '+' : ''}${v}%`);
+  const signed = v => `${v > 0 ? '+' : ''}${v}`;
 
   // рубли — только платные игры, реальный бай-ин
   const winnings = getPlayerWinnings(p.telegram_id);
   const invested = getPlayerInvested(p.telegram_id);
-  const losses = Math.max(0, invested - winnings);
-  const roiRub = roiOf(winnings, invested);
+  const rubResult = financialResult(winnings, invested);
 
-  // фишки — все игры; в бесплатных используется номинальный стек NOMINAL_CHIP_STACK
+  // Фишки — все игры, каждый вход и ре-энтри стоит сохранённый стек конкретного турнира.
   const chipsWinnings = getPlayerChipsWinnings(p.telegram_id);
   const chipsInvested = getPlayerChipsInvested(p.telegram_id);
-  const chipsLosses = Math.max(0, chipsInvested - chipsWinnings);
-  const roiChips = roiOf(chipsWinnings, chipsInvested);
+  const chipsResult = financialResult(chipsWinnings, chipsInvested);
 
   const h2h = getHeadToHead(p.telegram_id);
 
@@ -2778,13 +2777,15 @@ function statsBodyHtml(p) {
     ],
     [
       ['🎰 Выиграно фишек', chipsWinnings],
-      ['📉 Проиграно фишек', chipsLosses],
-      ['⚖️ ROI фишками', roiText(roiChips)]
+      ['📉 Потрачено фишек', chipsInvested],
+      ['📊 Результат фишками', signed(chipsResult.profit)],
+      ['⚖️ ROI фишками', roiText(chipsResult.roi)]
     ],
     [
       ['💰 Выиграно рублей', `${winnings} ₽`],
-      ['🔻 Проиграно рублей', `${losses} ₽`],
-      ['⚖️ ROI рублями', roiText(roiRub)]
+      ['🔻 Потрачено рублей', `${invested} ₽`],
+      ['📊 Результат рублями', `${signed(rubResult.profit)} ₽`],
+      ['⚖️ ROI рублями', roiText(rubResult.roi)]
     ]
   ];
 
