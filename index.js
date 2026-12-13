@@ -2667,14 +2667,16 @@ function avgPointsLabel(r) {
   return String(Math.round(r.avgPoints * 10) / 10);
 }
 
+const ratingRoiLabel = value => value == null ? '—' : `${value > 0 && Math.round(value) > 0 ? '+' : ''}${Math.round(value)}%`;
+
 const RATING_COLS = [
   { key: 'points', label: 'Очки', get: r => r.total_points },
   { key: 'games', label: 'Игр', get: r => r.games },
   { key: 'wins', label: 'Побед', get: r => r.wins },
   { key: 'lastResult', label: 'Последний рез.', get: lastResultLabel },
   { key: 'avgPoints', label: 'Средний балл', get: avgPointsLabel },
-  { key: 'winningsChips', label: 'Выигрыш (фишки)', get: r => r.winningsChips },
-  { key: 'winningsRub', label: 'Выигрыш (₽)', get: r => `${r.winningsRub} ₽` },
+  { key: 'roiChips', label: 'ROI (фишки)', get: r => ratingRoiLabel(r.roiChips) },
+  { key: 'roiRub', label: 'ROI (₽)', get: r => ratingRoiLabel(r.roiRub) },
   { key: 'knockouts', label: 'Knockouts', get: r => r.knockouts },
   { key: 'rebuys', label: 'Re-entry', get: r => r.rebuys }
 ];
@@ -2688,6 +2690,8 @@ function ratingColumnsForMode(mode) {
 }
 
 function showRatingPage(ctx, mode, page) {
+  // Кнопки в старых сообщениях с рейтингом тоже открывают новые показатели.
+  mode = { winningsChips: 'roiChips', winningsRub: 'roiRub' }[mode] || mode;
   const total = getRatingCount();
   if (!total) return showPanel(ctx, 'Пока никто не зарегистрирован.', replyKb(menuRows(ctx)));
 
@@ -2717,7 +2721,7 @@ function showRatingPage(ctx, mode, page) {
   const modeRows = [
     [modeBtn('points', 'Очки'), modeBtn('wins', 'Победы')],
     [modeBtn('knockouts', 'Knockouts'), modeBtn('avgPoints', 'Средний балл')],
-    [modeBtn('winningsChips', 'Выигрыш (фишки)'), modeBtn('winningsRub', 'Выигрыш (₽)')]
+    [modeBtn('roiChips', 'ROI (фишки)'), modeBtn('roiRub', 'ROI (₽)')]
   ];
 
   const nav = [];
@@ -2733,7 +2737,7 @@ function showRatingPage(ctx, mode, page) {
 
 bot.command('rating', ctx => showRatingPage(ctx, 'points', 0));
 bot.hears(BTN_RATING, ctx => showRatingPage(ctx, 'points', 0));
-bot.action(/^rat:(points|wins|knockouts|avgPoints|winningsChips|winningsRub):(\d+)$/, ctx => {
+bot.action(/^rat:(points|wins|knockouts|avgPoints|roiChips|roiRub|winningsChips|winningsRub):(\d+)$/, ctx => {
   ctx.answerCbQuery();
   showRatingPage(ctx, ctx.match[1], Number(ctx.match[2]));
 });

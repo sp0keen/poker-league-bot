@@ -94,3 +94,29 @@ test('historical stacks are preserved; ROI is weighted by total costs', () => {
     assert.equal(api.getPlayerChipsWinnings(999), 0);
   } finally { api.closeDatabase(); }
 });
+
+test('rating ROI matches profiles, sorts negative returns above missing ROI, and paginates', () => {
+  const api = fixture();
+  try {
+    addGame(api, { id: 'paid', buyIn: 100, rebuys: [1, 0, 0, 0, 0, 0] });
+    addGame(api, { id: 'free', stack: 1000 });
+    api.registerPlayer(99, null, 'Без игр');
+    for (const [mode, won, invested] of [
+      ['roiChips', api.getPlayerChipsWinnings, api.getPlayerChipsInvested],
+      ['roiRub', api.getPlayerWinnings, api.getPlayerInvested]
+    ]) {
+      const rows = api.getRatingPage(mode, 0, 20);
+      assert.equal(rows.at(-1).telegram_id, 99);
+      for (const p of rows) {
+        assert.equal(p[mode] == null ? null : Math.round(p[mode]), financialResult(won(p.telegram_id), invested(p.telegram_id)).roi);
+      }
+      const values = rows.filter(p => p[mode] != null).map(p => p[mode]);
+      assert.deepEqual(values, [...values].sort((a, b) => b - a));
+      assert.deepEqual(api.getRatingPage(mode, 2, 2), rows.slice(2, 4));
+      assert.equal(rows.find(p => p.telegram_id === 6)[mode], -100);
+    }
+    addGame(api, { id: 'free-only', rebuys: [0, 0, 0, 0, 0, 0, 0] });
+    const freeOnly = api.getRatingPage('roiRub', 0, 20).find(p => p.telegram_id === 7);
+    assert.equal(freeOnly.roiRub, null);
+  } finally { api.closeDatabase(); }
+});

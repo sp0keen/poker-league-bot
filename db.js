@@ -192,10 +192,12 @@ const RATING_ORDER_COL = {
   knockouts: 'p.knockouts',
   winningsChips: 'winningsChips',
   winningsRub: 'winningsRub',
+  roiChips: 'roiChips',
+  roiRub: 'roiRub',
   avgPoints: 'avgPoints'
 };
 
-// одна таблица со всеми метриками сразу (очки/победы/выбивания/докупок/оба выигрыша) —
+// Одна таблица со всеми метриками сразу, включая ROI от суммарных затрат.
 // столбцы везде одни и те же, меняется только порядок сортировки
 function getRatingPage(mode, offset, limit) {
   const orderCol = RATING_ORDER_COL[mode] || RATING_ORDER_COL.points;
@@ -226,6 +228,14 @@ function getRatingPage(mode, offset, limit) {
       FROM prize_rows
       GROUP BY telegram_id
     ),
+    investments AS (
+      SELECT r.telegram_id,
+             SUM(g.chip_stack * (1 + r.rebuys)) AS chips,
+             SUM(g.buy_in * (1 + r.rebuys)) AS rub
+      FROM results r
+      JOIN games g ON g.id = r.game_id
+      GROUP BY r.telegram_id
+    ),
     last_result AS (
       SELECT telegram_id, total_points AS lastResult FROM (
         SELECT res.telegram_id, res.total_points,
@@ -243,10 +253,13 @@ function getRatingPage(mode, offset, limit) {
     SELECT p.telegram_id, p.display_name, p.games, p.total_points, p.wins, p.knockouts, p.rebuys,
            COALESCE(pr.winningsChips, 0) AS winningsChips,
            COALESCE(pr.winningsRub, 0) AS winningsRub,
+           100.0 * (COALESCE(pr.winningsChips, 0) - inv.chips) / NULLIF(inv.chips, 0) AS roiChips,
+           100.0 * (COALESCE(pr.winningsRub, 0) - inv.rub) / NULLIF(inv.rub, 0) AS roiRub,
            lr.lastResult AS lastResult,
            ap.avgPoints AS avgPoints
     FROM players p
     LEFT JOIN prizes pr ON pr.telegram_id = p.telegram_id
+    LEFT JOIN investments inv ON inv.telegram_id = p.telegram_id
     LEFT JOIN last_result lr ON lr.telegram_id = p.telegram_id
     LEFT JOIN avg_points ap ON ap.telegram_id = p.telegram_id
     ORDER BY ${orderCol} DESC, p.registered_at ASC
