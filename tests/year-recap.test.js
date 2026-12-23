@@ -50,6 +50,10 @@ test('bot startup exports the working database and serves recap through the scor
   assert.equal(style.headers.get('content-type'), 'text/css; charset=utf-8');
   assert.equal((await fetch(origin + '/t/recap/2026/recap-2026.json')).status, 404);
   assert.equal((await fetch(origin + '/t/example/state')).status, 200);
+  const winterBackground = await fetch(origin + '/t/winter-preview.png');
+  assert.equal(winterBackground.status, 200);
+  assert.equal(winterBackground.headers.get('content-type'), 'image/png');
+  await winterBackground.arrayBuffer();
 });
 
 test('play time includes blind timer pauses and excludes the gap before re-entry', () => {

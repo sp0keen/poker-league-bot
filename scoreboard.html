@@ -227,6 +227,36 @@
   /* пауза: таймер до следующего уровня мигает */
   .next.paused #n-in{animation:blink 1.6s ease-in-out infinite}
   @keyframes blink{50%{opacity:.35}}
+  /* preview: three local changes to the existing board */
+  .header .viewer-count{position:relative;inset:auto;background:none;border:0;border-left:1px solid var(--border);border-radius:0;padding:0 0 0 30px;height:56px;gap:14px;font-family:var(--num);font-size:26px;font-weight:700;color:var(--text);align-self:center}
+  .header .viewer-count svg{width:38px;height:38px;color:var(--icon)}
+  .header .viewer-count .txt{text-align:center}
+  .header .viewer-count .lbl{font:500 12px/14px 'Roboto',sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);margin-bottom:6px}
+  .header .viewer-count .val{font-size:26px;line-height:1;display:inline-block}
+  .header .hstat:nth-last-child(2){padding-right:30px}
+  .events{position:relative;padding-bottom:58px}
+  .events .board-controls{position:absolute;bottom:10px;right:12px;gap:10px}
+  .events.panel > .board-controls{position:absolute!important;inset:auto 12px 10px auto!important;width:max-content;z-index:5;justify-content:flex-end}
+  .blinds{position:relative;overflow:hidden}
+  .blinds .bcell,.blinds .sep{position:relative;z-index:1}
+  .poker-watermark{position:absolute;width:250px;height:210px;left:50%;top:50%;transform:translate(-50%,-50%);color:#5288b8;opacity:.10;pointer-events:none}
+  .poker-suit{position:absolute;color:#9eb9d5;opacity:.065;font:60px Georgia,serif;pointer-events:none}
+  .poker-suit.left{left:18px;bottom:-14px;transform:rotate(-24deg)}
+  .poker-suit.right{right:12px;top:-12px;transform:rotate(18deg)}
+  .events .board-controls button{border:0;background:transparent;border-radius:8px;width:42px;height:40px;padding:8px;display:grid;place-items:center;font-size:0;color:var(--text-2)}
+  .events .board-controls button:hover{background:rgba(90,162,255,.12)}
+  .events .board-controls button svg{width:24px;height:24px}
+  @media (max-width:700px){.events .board-controls #fullscreen{display:none}}
+  .events .sound.idle{opacity:1;pointer-events:auto}
+  .stat [data-icon="trophy"]{color:var(--gold)}
+  .medal{background:transparent!important;color:var(--medal-color);position:relative;width:24px;height:24px;font-size:12px}
+  .medal svg{position:absolute;inset:0;width:100%;height:100%}
+  body.winter .panel{background-image:linear-gradient(180deg,rgba(13,29,51,.72),rgba(10,23,41,.48)),url('winter-preview.png');background-size:cover;background-position:center}
+  body.winter .header{background-position:center 65%}
+  body.winter .levelcard{background-image:linear-gradient(rgba(7,17,31,.91),rgba(7,17,31,.91)),url('winter-preview.png')}
+  body.winter .blinds{background:rgba(3,10,20,.75)}
+  body.winter .header{position:relative}
+  body.winter .header::after{content:"";position:absolute;left:8px;right:8px;bottom:-12px;height:6px;pointer-events:none;background:radial-gradient(circle,#ffe1a0 0 2px,rgba(255,176,74,.24) 3px,transparent 5px) 0 0/42px 6px repeat-x;filter:drop-shadow(0 0 4px #f8ac52)}
 </style>
 </head>
 <body>
@@ -624,7 +654,7 @@ function renderStatic(g, d) {
   // сколько событий показывать — сколько влезает в панель (строки бывают в две строки текста),
   // а не фиксированное число: лишние снизу убираем, пустого места под списком не остаётся
   const panel = list.parentElement;
-  const bottom = panel.offsetTop + panel.offsetHeight - 10;
+  const bottom = panel.offsetHeight - 58;
   while (list.lastElementChild && list.lastElementChild.offsetTop + list.lastElementChild.offsetHeight > bottom) {
     list.lastElementChild.remove();
   }
@@ -835,7 +865,7 @@ function playNewEvents(log) {
 function updateSoundButton() {
   const btn = $('sound');
   const waiting = soundOn && (!audio || audio.state !== 'running');
-  btn.textContent = !soundOn ? '🔇 Звук выключен' : waiting ? '🔔 Нажмите, чтобы включить звук' : '🔔 Звук включён';
+  btn.textContent = !soundOn ? 'Звук выключен' : waiting ? 'Нажмите, чтобы включить звук' : 'Звук включён';
   btn.classList.toggle('wait', waiting);
   btn.classList.remove('idle');
   clearTimeout(updateSoundButton.hide);
@@ -977,6 +1007,51 @@ $('chat-form').addEventListener('submit', async e => {
   } catch (err) {}
 });
 
+// Keep the original data rendering and layout; relocate only existing controls.
+const controls = document.querySelector('.board-controls');
+document.querySelector('.events').append(controls);
+const viewer = document.querySelector('.viewer-count');
+document.querySelector('.header').append(viewer);
+viewer.firstElementChild.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>';
+viewer.lastElementChild.outerHTML = '<div class="txt"><div class="lbl">Зрители</div><div class="val num" id="viewer-count">0</div></div>';
+const controlIcons = {
+  'chat-launch':'<path d="M4 4h16v12H9l-5 4v-4H4z"/>',
+  'sound':'<path d="M4 9h4l5-4v14l-5-4H4zM17 8q5 4 0 8"/>',
+  'fullscreen':'<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>'
+};
+for (const [id,path] of Object.entries(controlIcons)) {
+  const button = $(id);
+  const refresh = () => {
+    if (button.querySelector('svg')) return;
+    button.title = button.textContent || button.getAttribute('aria-label');
+    const shape = id === 'sound'
+      ? '<path d="M4 9h4l5-4v14l-5-4H4z"/>' + (canPlay()
+        ? '<path d="M17 8q5 4 0 8"/>'
+        : '<path d="M17 9l5 6m0-6-5 6"/>')
+      : path;
+    button.setAttribute('aria-label', button.title);
+    button.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+shape+'</svg>';
+  };
+  new MutationObserver(refresh).observe(button,{childList:true});
+  refresh();
+}
+const decorateMedals = () => {
+  document.querySelectorAll('.medal').forEach(m => {
+    if (m.querySelector('svg')) return;
+    m.style.setProperty('--medal-color',m.style.backgroundColor);
+    m.insertAdjacentHTML('beforeend','<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M9 21C2 18 2 9 5 4M15 21c7-3 7-12 4-17M5 8 2 6M4 12 1 10M5 16 2 15M8 19 5 20M19 8l3-2M20 12l3-2M19 16l3-1M16 19l3 1"/></svg>');
+  });
+};
+new MutationObserver(decorateMedals).observe($('s-prizes'),{childList:true,subtree:true});
+if (!LIVE_KEY) $('viewer-count').textContent = '5';
+const watermark=document.createElement('span');
+watermark.className='poker-watermark';
+watermark.setAttribute('aria-hidden','true');
+watermark.innerHTML='<svg viewBox="0 0 64 72" width="100%" height="100%" fill="none" stroke="currentColor"><g id="poker-spade-shape"><path d="M32 2C26 14 4 26 4 43c0 9 7 16 15.5 16 5 0 9-2.4 11-6-.6 6-3 11-8.5 15h20c-5.5-4-7.9-9-8.5-15 2 3.6 6 6 11 6C53 59 60 52 60 43 60 26 38 14 32 2z"/></g><use href="#poker-spade-shape" transform="translate(5 5) scale(.84)"/><use href="#poker-spade-shape" transform="translate(10 10) scale(.68)"/><use href="#poker-spade-shape" transform="translate(15 15) scale(.52)"/></svg>';
+$('blinds').append(watermark);
+for(const [side,suit] of [['left','♣'],['right','♦']]){
+  const el=document.createElement('span');el.className='poker-suit '+side;el.textContent=suit;el.setAttribute('aria-hidden','true');$('blinds').append(el);
+}
 paintIcons();
 fit();
 if (LIVE_KEY) {
