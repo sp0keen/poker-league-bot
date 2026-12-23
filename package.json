@@ -5,7 +5,8 @@
   "type": "commonjs",
   "main": "index.js",
   "scripts": {
-    "start": "node index.js"
+    "start": "node index.js",
+    "recap:export": "node year-recap/export.js"
   },
   "dependencies": {
     "better-sqlite3": "^11.3.0",

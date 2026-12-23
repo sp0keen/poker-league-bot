@@ -1,12 +1,8 @@
 const path = require('path');
 const Database = require('better-sqlite3');
 const { gamePoints, pointsMultiplier } = require('./scoring');
-const { prizeBreakdown } = require('./chipStructure');
+const { NOMINAL_CHIP_STACK, prizeBreakdown } = require('./chipStructure');
 const { MIN_GAMES_FOR_AVG_TITLE } = require('./titles');
-
-// запасной номинальный стек — только для миграции старых записей и как крайний фолбэк;
-// у каждой новой игры реальный стек хранится в games.chip_stack
-const NOMINAL_CHIP_STACK = 500;
 
 const db = new Database(path.join(__dirname, 'poker.db'));
 db.pragma('journal_mode = WAL');
