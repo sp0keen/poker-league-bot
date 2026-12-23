@@ -13,3 +13,9 @@ poker-backup-*.tar.gz
 .backup-snapshot.db
 
 *.log
+/.recap-local/
+/.recap-production/
+/.idea/
+
+# локальный экспорт чата и заметки для итогов
+/docs/year-in-review/chat/

@@ -42,6 +42,7 @@ jobs:
             --exclude='pending_approvals.json' \
             --exclude='poker-backup-*.tar.gz' \
             --exclude='.backup-snapshot.db' \
+            --exclude='/.recap-production/' \
             -e "ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no" \
             ./ "$USER@$HOST:/opt/poker-bot/"
 

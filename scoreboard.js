@@ -2,6 +2,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { serveRecap } = require('./year-recap/production');
 
 // Веб-табло турнира: страница scoreboard.html + её данные. Живёт в том же процессе, что и бот, и
 // берёт состояние стола прямо из state.js — синхронизировать нечего. Страница открывается по
@@ -18,7 +19,7 @@ const HEARTBEAT_MS = 25000; // комментарий в поток, чтобы 
 const DEBOUNCE_MS = 150; // несколько setState подряд (действие + обновление закрепа) — одна рассылка
 const FINISHED_TTL_MS = 12 * 60 * 60 * 1000; // сколько показываем итог после конца турнира
 
-function startScoreboardServer({ port, host, gameEvents, getActiveGames, toView, botUsername, botToken }) {
+function startScoreboardServer({ port, host, gameEvents, getActiveGames, toView, botUsername, botToken, recapRoot }) {
   const clients = new Map(); // boardKey -> Set<res>
   const finished = new Map(); // boardKey -> { view, at } — столы, которые уже закрыты
   const pendingSend = new Map(); // boardKey -> timeout
@@ -113,6 +114,7 @@ function startScoreboardServer({ port, host, gameEvents, getActiveGames, toView,
 
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://x');
+    if (serveRecap(recapRoot, req, res, url.pathname)) return;
     const m = url.pathname.match(/^\/t\/([A-Za-z0-9_-]{6,64})(\/state|\/stream|\/chat|\/auth)?\/?$/);
     const baseHeaders = { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' };
     if (!m || (req.method !== 'GET' && !(req.method === 'POST' && (m[2] === '/chat' || m[2] === '/auth'))) ) {

@@ -65,6 +65,8 @@ const {
   gameEvents
 } = require('./state');
 const { startScoreboardServer } = require('./scoreboard');
+const { RECAP_BUTTON, menuHasRecap, recapReply } = require('./year-recap/links');
+const { prepareRecap } = require('./year-recap/production');
 const { createBackupArchive, inspectBackupArchive, applyBackupArchive } = require('./backup');
 const fs = require('fs');
 
@@ -91,6 +93,7 @@ if (!ADMIN_IDS.length) {
 }
 
 const bot = new Telegraf(BOT_TOKEN);
+let recapLinks;
 
 // ---------- 429 Too Many Requests: пауза по чату ----------
 // Telegram на перебор лимита отвечает 429 с parameters.retry_after (секунды). Пока оно не истекло,
@@ -504,11 +507,11 @@ const BTN_ACTIVE_GAMES = '🕹 Активные турниры';
 // управлением, организатору со своим столом сразу его стол, остальным чужие турниры можно только
 // смотреть в реальном времени, без управления), правила турнира, статистика/рейтинг, история/канал
 function menuRows(ctx) {
-  return menuRowsFor(ctx.from.id);
+  return menuRowsFor(ctx.from.id, ctx.chat?.type);
 }
 
 // то же меню по id — для сообщений, которые бот шлёт сам, без действия этого пользователя
-function menuRowsFor(userId) {
+function menuRowsFor(userId, chatType) {
   const rows = [];
   const myTable = getState(userId);
   const canOrganizeUser = ADMIN_IDS.includes(userId) || !!getPlayerByTelegramId(userId);
@@ -517,6 +520,7 @@ function menuRowsFor(userId) {
   rows.push([BTN_ME, BTN_RATING]);
   rows.push([BTN_HISTORY, BTN_RULES]);
   if (CHANNEL_ID) rows.push([BTN_CHANNEL]);
+  if (menuHasRecap(recapLinks, chatType)) rows.push([RECAP_BUTTON]);
   return rows;
 }
 
@@ -590,6 +594,9 @@ bot.start(async ctx => {
 });
 
 // ---------- main menu navigation ----------
+
+bot.hears(RECAP_BUTTON, ctx => recapReply(recapLinks, ctx, showPanel,
+  (target, text) => showPanel(target, text, replyKb(menuRows(target)))));
 
 bot.hears(BTN_BACK_TO_MENU, ctx => {
   actingOwner.delete(ctx.from.id); // выходя в меню, владелец перестаёт "управлять" чужим столом
@@ -2468,7 +2475,7 @@ bot.action(/^host:ok:(\d+)$/, async ctx => {
   }
   // владелец лиги передал чужой стол — прежнему организатору тоже сообщаем, его кнопки больше не работают
   if (fromId !== ctx.from.id) {
-    await sendRich(fromId, `<p>👑 Владелец лиги передал управление вашим турниром игроку <b>${esc(toName)}</b>.</p>`, menuRowsFor(fromId)).catch(() => {});
+    await sendRich(fromId, `<p>👑 Владелец лиги передал управление вашим турниром игроку <b>${esc(toName)}</b>.</p>`, menuRowsFor(fromId, 'private')).catch(() => {});
   }
 
   const note = delivered
@@ -3421,6 +3428,8 @@ setInterval(() => {
 (async () => {
   const me = await bot.telegram.getMe();
   BOT_USERNAME = me.username;
+  const recap = prepareRecap(require('better-sqlite3'), process.env, __dirname);
+  recapLinks = recap.links;
   console.log(`Poker bot started (long polling) as @${BOT_USERNAME}`);
   startScoreboardServer({
     port: SCOREBOARD_PORT,
@@ -3429,7 +3438,8 @@ setInterval(() => {
     getActiveGames,
     toView: scoreboardView,
     botUsername: BOT_USERNAME,
-    botToken: BOT_TOKEN
+    botToken: BOT_TOKEN,
+    recapRoot: recap.out
   });
   sweepExpiredApprovals().catch(err => console.error('Initial approval sweep failed:', err.message));
   bot.launch(); // не await — промис резолвится только после остановки поллинга
