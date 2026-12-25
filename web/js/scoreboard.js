@@ -385,6 +385,7 @@ function isBlank(g) {
 }
 
 let lastLevel = null;   // уровень на экране — чтобы заметить смену
+let lastPaused = false;
 let seenLog = null;
 let warnedLevel = null; // на каком уровне уже прозвучало "осталась минута"
 let prevLeft = null;    // остаток на прошлом тике — предупреждаем при переходе через минуту, а не при открытии страницы
@@ -482,7 +483,17 @@ function render(g) {
   const finishedNow = animate && !$('countdown').hidden && g.status === 'finished';
   const levelUp = animate && g.blindLevel > lastLevel && g.status === 'live';
   const fresh = newEvents(g.log);
-  if (levelUp) playLevelUp();
+  if (animate && g.status === 'live' && paused !== lastPaused) {
+    playSound(paused ? 'pause' : 'resume');
+  }
+  lastPaused = paused;
+  if (levelUp) {
+    if (lastLevel <= g.lastRebuyLevel && g.blindLevel > g.lastRebuyLevel) {
+      playSound('registration-closed');
+    } else {
+      playLevelUp();
+    }
+  }
   if (g.blindLevel !== lastLevel) {
     warnedLevel = null;
     prevLeft = null;
@@ -598,7 +609,8 @@ function audioCtx() {
 
 const soundBase = new URL('../audio/', document.currentScript.src);
 const sounds = new Map();
-for (const name of ['warning', 'reentry', 'level', 'chat', 'knockout', 'join', 'sound-on', 'sound-off']) {
+for (const name of ['warning', 'reentry', 'level', 'chat', 'knockout', 'join', 'sound-on', 'sound-off',
+  'registration-closed', 'pause', 'resume']) {
   const clip = new Audio(new URL(name + '.mp3', soundBase));
   clip.preload = 'auto';
   sounds.set(name, clip);
