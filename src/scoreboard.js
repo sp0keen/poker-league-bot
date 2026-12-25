@@ -31,6 +31,7 @@ const PUBLIC_ASSETS = new Map([
   ['audio/registration-closed.mp3', 'audio/mpeg'],
   ['audio/pause.mp3', 'audio/mpeg'],
   ['audio/resume.mp3', 'audio/mpeg'],
+  ['audio/win.mp3', 'audio/mpeg'],
   ['audio/sound-on.mp3', 'audio/mpeg'],
   ['audio/sound-off.mp3', 'audio/mpeg'],
   ['img/winter-preview.png', 'image/png'],

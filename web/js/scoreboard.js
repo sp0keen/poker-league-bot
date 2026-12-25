@@ -505,8 +505,10 @@ function render(g) {
   renderStatic(g, derive(g), fresh);
   fitBlinds();
   renderTimers();
-  if (finishedNow) showEffect('WIN', g);
-  else if (g.status === 'live' && !paused) {
+  if (finishedNow) {
+    showEffect('WIN', g);
+    playSound('win');
+  } else if (g.status === 'live' && !paused) {
     const playerEvent = fresh.find(e => ['BUST', 'REBUY', 'JOIN'].includes(e.type));
     if (playerEvent) showEffect(playerEvent.type, g, playerEvent);
     else if (levelUp) showEffect('LEVEL', g);
@@ -610,7 +612,7 @@ function audioCtx() {
 const soundBase = new URL('../audio/', document.currentScript.src);
 const sounds = new Map();
 for (const name of ['warning', 'reentry', 'level', 'chat', 'knockout', 'join', 'sound-on', 'sound-off',
-  'registration-closed', 'pause', 'resume']) {
+  'registration-closed', 'pause', 'resume', 'win']) {
   const clip = new Audio(new URL(name + '.mp3', soundBase));
   clip.preload = 'auto';
   sounds.set(name, clip);
