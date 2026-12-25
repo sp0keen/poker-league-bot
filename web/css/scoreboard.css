@@ -235,7 +235,10 @@ td { border-top: 1px solid var(--line); color: var(--text-2) }
   from { transform: translateY(0) rotate(-20deg); opacity: .8 }
   to { transform: translate(var(--drift), 115vh) rotate(35deg); opacity: 0 }
 }
-.event-cue[data-effect="BUST"] svg { animation: knockout .6s ease-out }
+.event-cue[data-effect="BUST"] > svg { animation: knockout .6s ease-out }
+.event-cue[data-effect="BUST"] i { color: var(--accent) }
+.event-cue[data-effect="BUST"] i svg { display: block; width: 6vmin; height: 6vmin; opacity: .55 }
+.event-cue > b, .event-cue > svg, .event-cue > span { position: relative; z-index: 1 }
 @keyframes knockout {
   0% { transform: scale(2.2); opacity: 0 }
   45% { transform: scale(.8) }

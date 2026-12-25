@@ -466,10 +466,11 @@ function showEffect(type, g, event) {
       cue.append(details);
     }
     const fallingSymbol = { REBUY: '$', JOIN: '+', LEVEL: '↑' }[type];
-    if (!REDUCED && fallingSymbol) {
+    if (!REDUCED) {
       for (let i = 0; i < 22; i++) {
         const symbol = document.createElement('i');
-        symbol.textContent = fallingSymbol;
+        if (type === 'BUST') symbol.innerHTML = target;
+        else symbol.textContent = fallingSymbol;
         symbol.style.left = `${Math.random() * 96}%`;
         symbol.style.animationDelay = `${Math.random() * .65}s`;
         symbol.style.animationDuration = `${1.6 + Math.random() * .55}s`;
