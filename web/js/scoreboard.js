@@ -616,8 +616,8 @@ function renderTimers() {
 // выбор запоминается, но после перезагрузки звук снова ждёт любого клика по странице
 const WARN_MS = 60000;
 let audio = null;
-let soundOn = false;
-try { soundOn = localStorage.getItem('board-sound') === 'on'; } catch (e) {}
+let soundOn = true;
+try { soundOn = localStorage.getItem('board-sound') !== 'off'; } catch (e) {}
 
 function audioCtx() {
   if (!audio) {
@@ -699,6 +699,8 @@ addEventListener('pointerdown', e => {
   if (e.target.closest('#sound')) return; // кнопка разбирается сама
   if (soundOn && audioCtx() && audio.state !== 'running') audio.resume();
 });
+// Если браузер разрешает автовоспроизведение, звук доступен сразу.
+if (soundOn) audioCtx();
 updateSoundButton();
 
 /* полноэкранный режим табло */
