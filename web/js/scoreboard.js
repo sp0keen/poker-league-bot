@@ -615,7 +615,7 @@ function renderTimers() {
 
 /* ============ звук ============ */
 const WARN_MS = 60000;
-let autoplayBlocked = false;
+let autoplayBlocked = navigator.getAutoplayPolicy?.('mediaelement') !== 'allowed';
 let soundOn = true;
 try { soundOn = localStorage.getItem('board-sound') !== 'off'; } catch (e) {}
 
@@ -665,22 +665,33 @@ function playNewEvents(fresh) {
 function updateSoundButton() {
   const btn = $('sound');
   const waiting = soundOn && autoplayBlocked;
-  const active = soundOn;
+  const active = soundOn && !waiting;
+  btn.toggleAttribute('data-waiting', waiting);
   btn.title = waiting ? 'Нажмите, чтобы включить звук' : active ? 'Выключить звук' : 'Включить звук';
   btn.setAttribute('aria-label', btn.title);
   btn.setAttribute('aria-pressed', String(active));
-  btn.innerHTML = active ? ICONS.sound : ICONS.muted;
+  btn.innerHTML = active || waiting ? ICONS.sound : ICONS.muted;
 }
 
 $('sound').addEventListener('click', e => {
   e.stopPropagation();
-  if (!autoplayBlocked) soundOn = !soundOn;
+  if (!soundOn || !autoplayBlocked) soundOn = !soundOn;
   autoplayBlocked = false;
   for (const clip of sounds.values()) clip.pause();
   try { localStorage.setItem('board-sound', soundOn ? 'on' : 'off'); } catch (err) {}
   playSound(soundOn ? 'sound-on' : 'sound-off');
   updateSoundButton();
 });
+// Первый жест на табло разрешает звук без отдельного нажатия на динамик.
+function unlockSound(event) {
+  if (!soundOn || !autoplayBlocked || event.target.closest('#sound')) return;
+  if (event.type === 'keydown' && ['Enter', ' '].includes(event.key)) return;
+  autoplayBlocked = false;
+  updateSoundButton();
+  playSound('sound-on');
+}
+addEventListener('click', unlockSound);
+addEventListener('keydown', unlockSound);
 updateSoundButton();
 
 /* полноэкранный режим табло */

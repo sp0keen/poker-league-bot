@@ -357,7 +357,8 @@ td { border-top: 1px solid var(--line); color: var(--text-2) }
 #events:empty::before { content: "Событий пока нет"; color: var(--dim) }
 .structure { grid-area: ladder; padding-block: 1.05rem 1.2rem }
 #re-limit { margin-left: auto; font-size: 1rem; font-weight: 500; color: var(--dim); letter-spacing: 0 }
-.ladder-view { overflow: hidden; margin-top: .95rem }
+.ladder-view { overflow: hidden; margin-top: -.55rem; padding-top: 1.5rem }
+#sound[data-waiting] { color: var(--gold); border-color: var(--gold) }
 .ladder { display: flex; transition: transform .5s cubic-bezier(.2,.75,.2,1); --visible: 8 }
 .step { text-align: center; flex: 0 0 calc(100% / var(--count)); position: relative; color: var(--text-2) }
 .step::before { content: ""; height: .22rem; background: #2b4068; position: absolute; top: 1rem; left: 0; width: 100% }
