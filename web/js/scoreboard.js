@@ -465,10 +465,11 @@ function showEffect(type, g, event) {
       details.textContent = blinds(level) + (level.ante ? ` · Анте ${fmt(level.ante)}` : '');
       cue.append(details);
     }
-    if (!REDUCED && (type === 'REBUY' || type === 'JOIN')) {
+    const fallingSymbol = { REBUY: '$', JOIN: '+', LEVEL: '↑' }[type];
+    if (!REDUCED && fallingSymbol) {
       for (let i = 0; i < 22; i++) {
         const symbol = document.createElement('i');
-        symbol.textContent = type === 'REBUY' ? '$' : '+';
+        symbol.textContent = fallingSymbol;
         symbol.style.left = `${Math.random() * 96}%`;
         symbol.style.animationDelay = `${Math.random() * .65}s`;
         symbol.style.animationDuration = `${1.6 + Math.random() * .55}s`;

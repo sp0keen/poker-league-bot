@@ -230,6 +230,7 @@ td { border-top: 1px solid var(--line); color: var(--text-2) }
   color: var(--green);
   animation: symbols-fall 2.3s linear both;
 }
+.event-cue[data-effect="LEVEL"] i { color: var(--accent) }
 @keyframes symbols-fall {
   from { transform: translateY(0) rotate(-20deg); opacity: .8 }
   to { transform: translate(var(--drift), 115vh) rotate(35deg); opacity: 0 }
