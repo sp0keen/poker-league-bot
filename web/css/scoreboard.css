@@ -238,7 +238,7 @@ td { border-top: 1px solid var(--line); color: var(--text-2) }
 .event-cue[data-effect="BUST"] > svg { animation: knockout .6s ease-out }
 .event-cue[data-effect="BUST"] i svg {
   display: block; width: 6vmin; height: 6vmin;
-  color: #ff0024;
+  color: var(--accent);
 }
 .event-cue > b, .event-cue > svg, .event-cue > span { position: relative; z-index: 1 }
 @keyframes knockout {
@@ -398,15 +398,22 @@ td { border-top: 1px solid var(--line); color: var(--text-2) }
   backdrop-filter: blur(clamp(3px, .55vmin, 8px));
   font-size: 11vmin; font-weight: 750; line-height: 1;
   text-transform: uppercase; letter-spacing: .08em; text-indent: .08em;
-  animation: pause-in .55s ease-in-out;
 }
+#pause-overlay, #chat-panel {
+  transition: opacity .45s ease, visibility .45s, transform .45s ease, backdrop-filter .45s ease;
+}
+#pause-overlay[hidden], #chat-panel[hidden] {
+  display: grid !important;
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+#pause-overlay[hidden] { -webkit-backdrop-filter: blur(0); backdrop-filter: blur(0) }
+#chat-panel[hidden] { transform: translateY(-.8rem) }
 .pause-overlay svg { width: 18vmin; height: 18vmin; color: var(--gold) }
 .pause-overlay small {
   position: absolute; bottom: 6vmin; justify-self: center;
   color: var(--gold); font-size: max(16px, 2.5vmin); letter-spacing: normal; text-transform: none;
-}
-@keyframes pause-in {
-  from { opacity: 0; -webkit-backdrop-filter: blur(0); backdrop-filter: blur(0) }
 }
 .overlay, .auth-gate {
   position: fixed; inset: 0; z-index: 4; background: radial-gradient(ellipse at 50% 30%, #10275c, var(--bg) 68%);
@@ -423,6 +430,11 @@ td { border-top: 1px solid var(--line); color: var(--text-2) }
 #chat-toasts { bottom: 1rem; pointer-events: none; display: grid; gap: .5rem; max-height: 48vh; overflow: hidden; align-content: end }
 .chat-toast { background: #12285af7; border: 1px solid #5486ce; border-radius: 1rem; padding: .85rem 1rem; box-shadow: 0 .25rem 1rem #0005; overflow-wrap: anywhere; font-size: 1.15rem }
 .chat-toast b { color: var(--blue); margin-right: .6rem }
+.chat-toast { animation: chat-arrival .45s ease-out both, chat-arrival .45s ease-in 10s reverse forwards }
+@keyframes chat-arrival {
+  from { opacity: 0; transform: translateY(.8rem) }
+  to { opacity: 1; transform: none }
+}
 
 @media (max-width: 1150px) {
   :root { --pad: 1rem; --gap: .85rem }
