@@ -3,6 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { serveRecap } = require('./year-recap/production');
+const { WEB_ROOT } = require('./paths');
 
 // Веб-табло турнира: страница scoreboard.html + её данные. Живёт в том же процессе, что и бот, и
 // берёт состояние стола прямо из state.js — синхронизировать нечего. Страница открывается по
@@ -14,10 +15,26 @@ const { serveRecap } = require('./year-recap/production');
 // GET /t/<key>/stream  — SSE: событие "state" при каждом изменении стола
 // POST /t/<key>/chat   — сообщение зрителя, которое рассылается по SSE
 
-const PAGE_FILE = path.join(__dirname, 'scoreboard.html');
-const WINTER_PAGE_FILE = path.join(__dirname, 'scoreboard-winter.html');
-const WINTER_END = Date.parse('2027-01-10T00:00:00+03:00');
-const WINTER_BACKGROUND = path.join(__dirname, 'winter-preview.png');
+const PAGE_FILE = path.join(WEB_ROOT, 'boards', 'scoreboard.html');
+// Only known, non-sensitive public files are served; never expose the project directory.
+const PUBLIC_ASSETS = new Map([
+  ['css/scoreboard.css', 'text/css; charset=utf-8'],
+  ['css/scoreboard-winter.css', 'text/css; charset=utf-8'],
+  ['js/scoreboard-theme.js', 'text/javascript; charset=utf-8'],
+  ['js/scoreboard.js', 'text/javascript; charset=utf-8'],
+  ['img/winter-preview.png', 'image/png'],
+  ['img/winter-garland.svg', 'image/svg+xml'],
+  ['img/winter-poker.svg', 'image/svg+xml'],
+  ['img/winter-hat.svg', 'image/svg+xml']
+]);
+const LEGACY_ASSETS = new Map([
+  ['/t/scoreboard-winter.css', 'css/scoreboard-winter.css'],
+  ['/t/winter-preview.png', 'img/winter-preview.png'],
+  ['/t/winter-garland.svg', 'img/winter-garland.svg'],
+  ['/t/winter-poker.svg', 'img/winter-poker.svg'],
+  ['/t/winter-hat.svg', 'img/winter-hat.svg']
+]);
+const ASSET_PREFIX = '/t/assets/';
 const HEARTBEAT_MS = 25000; // комментарий в поток, чтобы прокси не рвал "молчащее" соединение
 const DEBOUNCE_MS = 150; // несколько setState подряд (действие + обновление закрепа) — одна рассылка
 const FINISHED_TTL_MS = 12 * 60 * 60 * 1000; // сколько показываем итог после конца турнира
@@ -118,14 +135,24 @@ function startScoreboardServer({ port, host, gameEvents, getActiveGames, toView,
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://x');
     if (serveRecap(recapRoot, req, res, url.pathname)) return;
-    if (req.method === 'GET' && url.pathname === '/t/winter-preview.png') {
-      fs.readFile(WINTER_BACKGROUND, (err, data) => {
+    const asset = url.pathname.startsWith(ASSET_PREFIX)
+      ? url.pathname.slice(ASSET_PREFIX.length)
+      : LEGACY_ASSETS.get(url.pathname);
+    if ((req.method === 'GET' || req.method === 'HEAD') && PUBLIC_ASSETS.has(asset)) {
+      fs.readFile(path.join(WEB_ROOT, asset), (err, data) => {
         if (err) {
           res.writeHead(404);
           return res.end('Not found');
         }
-        res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=86400' });
-        res.end(data);
+        res.writeHead(200, {
+          'Content-Type': PUBLIC_ASSETS.get(asset),
+          'Cache-Control': asset.startsWith('img/') ? 'public, max-age=3600' : 'no-cache'
+        });
+        // Legacy CSS is still served at its former URL; resolve images correctly there too.
+        const content = url.pathname === '/t/scoreboard-winter.css'
+          ? data.toString('utf8').replaceAll('../img/', ASSET_PREFIX + 'img/')
+          : data;
+        res.end(content);
       });
       return;
     }
@@ -190,13 +217,16 @@ function startScoreboardServer({ port, host, gameEvents, getActiveGames, toView,
     }
 
     if (!sub) {
-      fs.readFile(Date.now() < WINTER_END ? WINTER_PAGE_FILE : PAGE_FILE, (err, html) => {
+      fs.readFile(PAGE_FILE, (err, html) => {
         if (err) {
           res.writeHead(500, baseHeaders);
           return res.end('Scoreboard page missing');
         }
         res.writeHead(200, { ...baseHeaders, 'Content-Type': 'text/html; charset=utf-8' });
-        res.end(html.toString().replaceAll('__TELEGRAM_BOT_USERNAME__', botUsername || 'strcpokerbot'));
+        res.end(html.toString()
+          .replaceAll('__TELEGRAM_BOT_USERNAME__', botUsername || 'strcpokerbot')
+          .replaceAll('href="../css/', 'href="' + ASSET_PREFIX + 'css/')
+          .replaceAll('src="../js/', 'src="' + ASSET_PREFIX + 'js/'));
       });
       return;
     }

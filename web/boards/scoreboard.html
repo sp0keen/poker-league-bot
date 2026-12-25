@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Табло турнира</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#050a18">
+<link rel="stylesheet" href="../css/scoreboard.css">
+<meta name="telegram-bot-username" content="__TELEGRAM_BOT_USERNAME__">
+<script src="../js/scoreboard-theme.js"></script>
+</head>
+<body>
+<div class="auth-gate" id="auth-gate" hidden>
+  <div class="logo" data-icon="spade"></div>
+  <h2>Вход на табло</h2><p>Авторизуйтесь через Telegram один раз.</p>
+  <div id="telegram-auth"></div>
+</div>
+<div class="overlay" id="overlay" role="status" hidden><div class="logo" data-icon="spade"></div><div class="msg"></div></div>
+<div class="pause-overlay" id="pause-overlay" role="status" hidden>
+  <svg viewBox="0 0 100 100" aria-hidden="true">
+    <circle cx="50" cy="50" r="47" fill="#ffcf7412" stroke="currentColor" stroke-width="3"/>
+    <g fill="currentColor">
+      <rect x="32" y="27" width="13" height="46" rx="4"/>
+      <rect x="55" y="27" width="13" height="46" rx="4"/>
+    </g>
+  </svg>
+  Пауза
+  <small id="pause-offline" hidden>Нет связи</small>
+</div>
+<main class="stage" id="stage">
+  <header class="header">
+    <div class="brand"><div class="logo" data-icon="spade"></div>STRC Poker</div>
+    <div class="tournament">
+      <h1 id="title">Турнир</h1>
+      <div id="subline"></div>
+    </div>
+    <div id="status" class="status pending" role="status">Подключение</div>
+    <div class="controls">
+      <span class="viewers" title="Зрители"><span class="sr-only">Зрители</span><span class="ico" data-icon="eye"></span><span id="viewer-count">0</span></span>
+      <button id="chat-launch" aria-label="Чат зрителей" title="Чат зрителей" aria-expanded="false" aria-controls="chat-panel" data-icon="chat"></button>
+      <button id="sound"></button>
+      <button id="fullscreen"></button>
+    </div>
+  </header>
+
+  <nav class="board-nav" id="board-nav" aria-label="Разделы табло">
+    <button aria-controls="levelcard" aria-current="location"><span class="ico" data-icon="clock"></span><span id="nav-clock">Таймер</span></button>
+    <button aria-controls="structure"><span class="ico" data-icon="levels"></span>Уровни</button>
+    <button aria-controls="event-feed"><span class="ico" data-icon="activity"></span>События</button>
+    <button aria-controls="players"><span class="ico" data-icon="users"></span>Игроки</button>
+    <button aria-controls="stats"><span class="ico" data-icon="chips"></span>Стеки</button>
+    <button aria-controls="fund"><span class="ico" data-icon="trophy"></span>Призы</button>
+  </nav>
+
+  <section class="panel levelcard" id="levelcard">
+    <div class="results" id="results" hidden>
+      <span class="ico" data-icon="trophy"></span>
+      <h2 class="label">Победитель турнира</h2>
+      <strong id="winner-name"></strong>
+      <div id="winner-prize"></div>
+      <div id="winner-stats"></div>
+      <div id="runners"></div>
+    </div>
+    <div class="countdown" id="countdown">
+      <div class="stakes">
+        <div class="blinds">
+          <div><div class="label">Блайнды</div><strong id="c-blinds"></strong></div>
+          <div><div class="label">Анте</div><strong id="c-ante"></strong></div>
+        </div>
+        <div class="next" id="next">
+          <span><span class="ico" data-icon="up"></span>Далее <strong id="n-blinds"></strong></span>
+          <span>Анте <strong id="n-ante"></strong></span>
+        </div>
+      </div>
+      <div class="level-timer" id="level-timer">
+        <div class="event-cue" id="event-cue" aria-hidden="true"></div>
+        <div id="n-in" role="timer" aria-label="До следующего уровня"></div>
+      </div>
+    </div>
+    <div class="times">
+      <div>
+        <div class="heading"><span class="ico" data-icon="play"></span>Время игры</div>
+        <strong id="elapsed-t"></strong>
+      </div>
+      <h2 class="label" id="level-title"></h2>
+      <div id="late">
+        <div class="heading"><span class="ico" data-icon="clock"></span><span id="late-cap">Поздняя регистрация</span></div>
+        <strong id="late-t"></strong>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel structure" id="structure">
+    <h2 class="heading">Структура турнира <span id="re-limit"></span></h2>
+    <div class="ladder-view"><div class="ladder" id="ladder"></div></div>
+  </section>
+
+  <div class="left">
+    <section class="panel fund" id="fund">
+      <h2 class="label"><span class="ico" data-icon="trophy"></span>Призовой фонд</h2>
+      <div id="s-bank"></div>
+      <div class="prizes" id="s-prizes"></div>
+      <svg class="aces" viewBox="0 0 210 157" aria-hidden="true">
+        <defs>
+          <linearGradient id="cobalt" x2=".8" y2="1">
+            <stop stop-color="#75bbff"/><stop offset=".32" stop-color="#1746eb"/><stop offset=".7" stop-color="#081b78"/><stop offset="1" stop-color="#337efc"/>
+          </linearGradient>
+          <linearGradient id="ivory" x2=".65" y2="1">
+            <stop stop-color="white"/><stop offset=".38" stop-color="#e0ecff"/><stop offset=".7" stop-color="#b1ceff"/><stop offset="1" stop-color="#f6faff"/>
+          </linearGradient>
+          <linearGradient id="foil" x2=".72" y2="1">
+            <stop stop-color="#fff3ba"/><stop offset=".3" stop-color="#e6a543"/><stop offset=".55" stop-color="#fff2b0"/><stop offset="1" stop-color="#cc7b1d"/>
+          </linearGradient>
+          <path id="pip" d="M0 -25C-7 -14 -23 -6 -23 5A12 12 0 0 0 -2 14Q-3 21 -9 24H9Q3 21 2 14A12 12 0 0 0 23 5C23 -6 7 -14 0 -25Z"/>
+        </defs>
+        <g transform="translate(78 82) rotate(-21)" fill="white">
+          <rect x="-42" y="-58" width="84" height="116" rx="9" fill="url(#cobalt)" stroke="url(#foil)" stroke-width="2"/>
+          <rect x="-38" y="-54" width="76" height="108" rx="6" fill="none" stroke="#fff6"/>
+          <text x="-34" y="-32" font-family="Georgia" font-size="24" font-weight="bold">A</text>
+          <path id="heart" d="M-25 -14Q-39 -25 -30 -27Q-27 -28 -25 -25Q-23 -28 -20 -27Q-11 -25 -25 -14"/>
+          <use href="#heart" transform="translate(65 55) scale(2.6)" fill="url(#foil)"/>
+        </g>
+        <g transform="translate(129 80) rotate(15)" fill="url(#cobalt)" style="filter:drop-shadow(-5px 5px 5px #03144880)">
+          <rect x="-44" y="-61" width="88" height="122" rx="9" fill="url(#ivory)" stroke="url(#foil)" stroke-width="2"/>
+          <rect x="-40" y="-57" width="80" height="114" rx="6" fill="none" stroke="white"/>
+          <text x="-36" y="-34" font-family="Georgia" font-size="24" font-weight="bold">A</text>
+          <use href="#pip" transform="translate(-27 -24) scale(.3)"/>
+          <use href="#pip" transform="translate(0 4) scale(1.13)" stroke="url(#foil)" stroke-width="1.5"/>
+          <use href="#pip" transform="translate(27 43) scale(-.3)"/>
+        </g>
+      </svg>
+    </section>
+    <section class="panel standings" id="players">
+      <h2 class="heading"><span class="ico" data-icon="users"></span>Игроки <span id="s-players"></span></h2>
+      <div class="table-scroll">
+        <table aria-label="Таблица игроков">
+          <thead><tr><th>#</th><th>Игрок</th><th>Очки</th><th>Приз</th><th title="Ре-энтри">RE</th><th title="Нокауты">KO</th></tr></thead>
+          <tbody id="standings"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <div class="right">
+    <section class="panel stats" id="stats" aria-label="Статистика турнира">
+      <div><div class="heading"><span class="ico" data-icon="chips"></span><span id="avg-label">Средний стек</span></div>
+        <strong><span id="s-avg"></span> <small id="avg-bb" title="Средний стек в больших блайндах"></small></strong></div>
+      <div><div class="heading"><span class="ico" data-icon="chips"></span>Общий стек</div><strong id="s-total"></strong></div>
+      <div><div class="heading"><span class="ico" data-icon="play"></span>Стартовый стек</div><strong id="h-stack"></strong></div>
+      <div><div class="heading"><span class="ico" data-icon="reentry"></span>Ре-энтри</div><strong id="s-reentry"></strong></div>
+    </section>
+    <section class="panel events" id="event-feed">
+      <h2 class="heading"><span class="ico" data-icon="activity"></span>Последние события</h2>
+      <div id="events"></div>
+    </section>
+  </div>
+</main>
+<div class="panel chat-panel" id="chat-panel" hidden>
+  <form class="chat-form" id="chat-form">
+    <input id="chat-input" type="text" maxlength="240" autocomplete="off" aria-label="Сообщение для зрителей" placeholder="Сообщение для зрителей">
+    <button type="submit">Отправить</button>
+  </form>
+  <p id="chat-error" role="alert" hidden>Не удалось отправить сообщение</p>
+</div>
+<div id="chat-toasts" aria-live="polite"></div>
+
+<script src="../js/scoreboard.js"></script>
+</body>
+</html>

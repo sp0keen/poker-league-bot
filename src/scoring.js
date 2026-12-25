@@ -40,4 +40,27 @@ function gamePoints({ place, N, rebuys, knockouts, multiplier = 1 }) {
   return { placementPts, total: applyMultiplier(placementPts - 2 * rebuys + knockouts, multiplier) };
 }
 
-module.exports = { placementPoints, PLACEMENT_POINTS, pointsMultiplier, applyMultiplier, gamePoints };
+// Общая таблица для Telegram и веб-табло. До финиша у оставшихся игроков
+// есть только очки за нокауты и ре-энтри. После финиша важен порядок мест.
+function tournamentStandings({ players, busted, rebuys, knockouts, endedAt, structure }) {
+  const ids = Object.keys(players);
+  const N = ids.length;
+  const multiplier = pointsMultiplier(structure?.schedule);
+  const out = busted.filter(id => players[id] != null);
+  const remaining = ids.filter(id => !out.includes(id));
+  const finished = Boolean(endedAt) && remaining.length === 1;
+  const rows = [...remaining, ...out.reverse()].map((id, i) => {
+    const place = finished || i >= remaining.length ? i + 1 : null;
+    const re = rebuys[id] || 0;
+    const ko = knockouts[id] || 0;
+    const points = place == null
+      ? applyMultiplier(ko - 2 * re, multiplier)
+      : gamePoints({ place, N, rebuys: re, knockouts: ko, multiplier }).total;
+    return { id, place, points };
+  });
+  // Без места — первая группа, внутри неё сортируем по очкам. У выбывших места уникальны.
+  if (!finished) rows.sort((a, b) => (a.place ?? 0) - (b.place ?? 0) || b.points - a.points);
+  return rows;
+}
+
+module.exports = { placementPoints, PLACEMENT_POINTS, pointsMultiplier, applyMultiplier, gamePoints, tournamentStandings };

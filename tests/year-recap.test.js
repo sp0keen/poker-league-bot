@@ -5,13 +5,13 @@ const path = require('node:path');
 const { createRequire } = require('node:module');
 const { EventEmitter, once } = require('node:events');
 const { test } = require('node:test');
-const { participationMs, readGames, buildReports } = require('../year-recap/stats');
-const { exportRecap } = require('../year-recap/export');
-const { renderReport } = require('../year-recap/render');
+const { participationMs, readGames, buildReports } = require('../src/year-recap/stats');
+const { exportRecap } = require('../src/year-recap/export');
+const { renderReport } = require('../src/year-recap/render');
 const { fixtureDatabase, profiles } = require('./fixtures/year-recap');
-const { loadRecapLinks, menuHasRecap, recapReply } = require('../year-recap/links');
-const { prepareRecap } = require('../year-recap/production');
-const { startScoreboardServer } = require('../scoreboard');
+const { loadRecapLinks, menuHasRecap, recapReply } = require('../src/year-recap/links');
+const { prepareRecap } = require('../src/year-recap/production');
+const { startScoreboardServer } = require('../src/scoreboard');
 
 const dependencyRequire = process.env.POKER_TEST_DEPENDENCIES
   ? createRequire(path.join(process.env.POKER_TEST_DEPENDENCIES, 'package.json')) : require;

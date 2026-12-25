@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Зимнее табло турнира</title>
+<script>
+// Открываем общую страницу с теми же параметрами демо.
+const board = new URL('scoreboard.html', location.href);
+board.search = location.search;
+board.searchParams.set('winter', '');
+board.hash = location.hash;
+location.replace(board);
+</script>
+</head>
+<body><a href="scoreboard.html?winter">Открыть зимнее табло</a></body>
+</html>

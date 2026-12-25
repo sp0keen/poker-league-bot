@@ -4,10 +4,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { createRequire } = require('node:module');
-const { financialResult } = require('../finance');
+const { financialResult } = require('../src/finance');
 
 // Запускаем настоящий db.js с отдельной БД в памяти: рабочие файлы poker.db не открываются.
-const sourcePath = path.join(__dirname, '..', 'db.js');
+const sourcePath = path.join(__dirname, '..', 'src', 'db.js');
 const sourceRequire = createRequire(sourcePath);
 const dependencyRequire = process.env.POKER_TEST_DEPENDENCIES
   ? createRequire(path.join(process.env.POKER_TEST_DEPENDENCIES, 'package.json'))

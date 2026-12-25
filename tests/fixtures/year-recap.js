@@ -1,4 +1,4 @@
-const { gamePoints } = require('../../scoring');
+const { gamePoints } = require('../../src/scoring');
 
 const year = 2026;
 const profiles = [

@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const { PROJECT_ROOT } = require('./paths');
 const { EventEmitter } = require('events');
 
 // изменения столов — на них подписано веб-табло (scoreboard.js), чтобы обновляться сразу после
@@ -7,7 +8,7 @@ const { EventEmitter } = require('events');
 const gameEvents = new EventEmitter();
 
 // несколько одновременных столов: файл хранит { [ownerId]: gameState }
-const GAMES_FILE = path.join(__dirname, 'active_games.json');
+const GAMES_FILE = path.join(PROJECT_ROOT, 'active_games.json');
 
 function loadGames() {
   if (!fs.existsSync(GAMES_FILE)) return {};
@@ -64,7 +65,7 @@ function hasActiveGames() {
 }
 
 // турниры, ожидающие подтверждения владельца, прежде чем попасть в статистику
-const APPROVALS_FILE = path.join(__dirname, 'pending_approvals.json');
+const APPROVALS_FILE = path.join(PROJECT_ROOT, 'pending_approvals.json');
 
 function getApprovals() {
   if (!fs.existsSync(APPROVALS_FILE)) return {};

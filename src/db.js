@@ -1,10 +1,11 @@
 const path = require('path');
+const { PROJECT_ROOT } = require('./paths');
 const Database = require('better-sqlite3');
 const { gamePoints, pointsMultiplier } = require('./scoring');
 const { NOMINAL_CHIP_STACK, prizeBreakdown } = require('./chipStructure');
 const { MIN_GAMES_FOR_AVG_TITLE } = require('./titles');
 
-const db = new Database(path.join(__dirname, 'poker.db'));
+const db = new Database(path.join(PROJECT_ROOT, 'poker.db'));
 db.pragma('journal_mode = WAL');
 // та же логика призовых (варьируется по N, последнее место — остаток банка), доступная из SQL —
 // чтобы не дублировать формулу третий раз в рейтинговом запросе (prizeForPlace объявлена ниже,
