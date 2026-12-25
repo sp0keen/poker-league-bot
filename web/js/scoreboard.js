@@ -408,6 +408,7 @@ let effectTimeout;
 function clearEffect() {
   clearTimeout(effectTimeout);
   delete $('stage').dataset.effect;
+  $('event-cue').hidden = true;
   $('event-cue').replaceChildren();
   $('results').querySelector('.confetti')?.remove();
 }
@@ -440,23 +441,40 @@ function celebrateWinner() {
 
 function showEffect(type, g, event) {
   clearEffect();
-  if (REDUCED || document.hidden || $('stage').inert) return;
+  if (document.hidden || $('stage').inert) return;
   const cue = $('event-cue');
   if (type === 'WIN') {
-    celebrateWinner();
+    if (!REDUCED) celebrateWinner();
   } else {
-    const [icon, label] = {
-      BUST: ['skull', 'Вылет'],
-      REBUY: ['buyin', 'Ре-энтри'],
-      JOIN: ['join', 'В игре'],
-      LEVEL: ['up', g.blindLevel === g.lastRebuyLevel + 1 ? 'Регистрация закрыта' : 'Блайнды выросли']
-    }[type];
-    cue.innerHTML = ICONS[icon] + `<b>${label}</b>`;
-    if (event) {
-      const name = document.createElement('span');
-      name.textContent = g.players[event.id] || 'Игрок';
-      cue.append(name);
+    const name = id => g.players[id] || 'Игрок';
+    const labels = {
+      BUST: event?.by ? `${name(event.by)} выбивает ${name(event.id)}` : `${name(event?.id)} выбывает`,
+      REBUY: `${name(event?.id)} делает ре-энтри`,
+      JOIN: `${name(event?.id)} присоединяется к турниру`,
+      LEVEL: g.blindLevel === g.lastRebuyLevel + 1 ? 'Регистрация закрыта' : 'Повышение блайндов'
+    };
+    const target = '<svg viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="4"><circle cx="50" cy="50" r="32"/><path d="M50 2v29m0 38v29M2 50h29m38 0h29"/><circle cx="50" cy="50" r="5" fill="currentColor"/></svg>';
+    cue.dataset.effect = type;
+    cue.innerHTML = type === 'BUST' ? target : ICONS[{ REBUY: 'buyin', JOIN: 'join', LEVEL: 'up' }[type]];
+    const title = document.createElement('b');
+    title.textContent = labels[type];
+    cue.append(title);
+    if (type === 'LEVEL') {
+      const level = g.levels[g.blindLevel];
+      const details = document.createElement('span');
+      details.textContent = blinds(level) + (level.ante ? ` · Анте ${fmt(level.ante)}` : '');
+      cue.append(details);
     }
+    if (!REDUCED && (type === 'REBUY' || type === 'JOIN')) {
+      for (let i = 0; i < 22; i++) {
+        const symbol = document.createElement('i');
+        symbol.textContent = type === 'REBUY' ? '$' : '+';
+        symbol.style.left = `${(i * 37 + 3) % 97}%`;
+        symbol.style.animationDelay = `${i % 7 * .07}s`;
+        cue.append(symbol);
+      }
+    }
+    cue.hidden = false;
   }
   // Перезапускаем эффект даже для двух нокаутов подряд.
   void $('stage').offsetWidth;

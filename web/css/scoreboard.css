@@ -198,31 +198,47 @@ td { border-top: 1px solid var(--line); color: var(--text-2) }
 [data-effect="REBUY"], [data-effect="WIN"] { --accent: var(--gold) }
 [data-effect="JOIN"] { --accent: var(--green) }
 [data-effect="LEVEL"] { --accent: var(--blue) }
-.event-cue {
-  position: absolute; top: 0; left: 50%; translate: -50% -50%;
-  display: flex; align-items: center; gap: .45em;
-  max-width: 90%; padding: .3em .85em;
-  background: var(--bg); border: 1px solid var(--accent); border-radius: 2em;
-  white-space: nowrap; font-size: 1.08rem; line-height: 1.25; font-weight: 650;
-  box-shadow: 0 .25em 1em #00102780;
-  pointer-events: none; opacity: 0;
+.pause-overlay.event-cue {
+  pointer-events: none;
+  text-align: center;
+  text-transform: none;
+  letter-spacing: normal;
+  text-indent: 0;
+  overflow: hidden;
+  animation: announce 2.8s both;
 }
-.event-cue svg { width: 1.2em; height: 1.2em; flex: none; color: var(--accent) }
-.event-cue b { color: var(--accent) }
-.event-cue b:not(:last-child)::after { content: " ·" }
-.event-cue span { overflow: hidden; text-overflow: ellipsis }
-[data-effect] .event-cue:not(:empty) { animation: announce 2.8s both }
-[data-effect="BUST"] .event-cue svg { animation: knockout .6s ease-out }
+.pause-overlay.event-cue > svg { width: 15vmin; height: 15vmin; color: var(--accent) }
+.event-cue > b {
+  font-size: min(8vmin, 7vw);
+  line-height: 1.15;
+  max-width: 88vw;
+  overflow-wrap: anywhere;
+  text-shadow: 0 3px 20px #000;
+}
+.event-cue > span { font-size: 5vmin; color: var(--accent) }
+.event-cue i {
+  position: absolute;
+  top: -10vmin;
+  font: bold 6vmin/1 sans-serif;
+  color: var(--green);
+  animation: symbols-fall 2.3s linear both;
+}
+@keyframes symbols-fall {
+  from { transform: translateY(0) rotate(-20deg); opacity: .8 }
+  to { transform: translateY(115vh) rotate(35deg); opacity: 0 }
+}
+.event-cue[data-effect="BUST"] svg { animation: knockout .6s ease-out }
 @keyframes knockout {
-  0% { transform: scale(2.2) rotate(-18deg) }
-  45% { transform: scale(.8) rotate(6deg) }
+  0% { transform: scale(2.2); opacity: 0 }
+  45% { transform: scale(.8) }
   70% { transform: scale(1.15) }
 }
 @keyframes announce {
-  0% { opacity: 0; transform: scale(.8) }
-  10% { opacity: 1; transform: scale(1.05) }
-  17%, 84% { opacity: 1; transform: none }
-  100% { opacity: 0; transform: translateY(-.35em) }
+  0%, 100% { opacity: 0 }
+  9%, 85% { opacity: 1 }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pause-overlay.event-cue, .event-cue[data-effect="BUST"] svg { animation: none }
 }
 [data-effect] .level-timer { animation: event-glow 1.4s ease-out }
 @keyframes event-glow {
@@ -251,12 +267,6 @@ td { border-top: 1px solid var(--line); color: var(--text-2) }
   mask-image: linear-gradient(90deg, black 12%, #0003 35% 65%, black 88%);
 }
 .confetti span { position: absolute; top: -2rem; font: bold 1.25rem/1 "Segoe UI Symbol", sans-serif }
-@media (min-width: 1000px) and (orientation: landscape) {
-  .event-cue { max-width: 54% }
-}
-@media (max-width: 700px), (max-height: 715px) {
-  .event-cue { font-size: .95rem; padding-block: .2em }
-}
 #level-title { justify-content: center; font-size: 1.32rem; letter-spacing: .12em; color: #abd5ff }
 #level-title::before, #level-title::after { content: ""; height: 1px; width: 4rem; background: linear-gradient(90deg, transparent, #81bdff99) }
 #level-title::after { transform: rotate(180deg) }

@@ -193,8 +193,8 @@ button:hover, button[aria-expanded=true], button[aria-pressed=true], .chat-form 
 .pause-overlay {
   background: radial-gradient(ellipse 45vmin 38vmin, #031724df 15%, transparent), #011523ba;
 }
-.pause-overlay svg { display: none }
-.pause-overlay::before {
+.pause-overlay:not(.event-cue) svg { display: none }
+.pause-overlay:not(.event-cue)::before {
   content: "";
   width: 44vmin;
   aspect-ratio: 320 / 368;
