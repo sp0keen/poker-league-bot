@@ -579,8 +579,7 @@ function renderTimers() {
 }
 
 /* ============ звук ============ */
-// за минуту до смены блайндов — два коротких сигнала, при смене — восходящий аккорд. Звук синтезируется
-// (WebAudio), файлов нет. Браузер не даёт странице играть звук без клика по ней — поэтому кнопка в углу;
+// Браузер разрешает воспроизведение после взаимодействия со страницей.
 // выбор запоминается, но после перезагрузки звук снова ждёт любого клика по странице
 const WARN_MS = 60000;
 let audio = null;
@@ -597,56 +596,41 @@ function audioCtx() {
   return audio;
 }
 
-function tone(freq, at, dur, { type = 'sine', gain = 0.28, to = null } = {}) {
-  const ctx = audioCtx();
-  const t0 = ctx.currentTime + at;
-  const osc = ctx.createOscillator(), amp = ctx.createGain();
-  osc.type = type;
-  osc.frequency.setValueAtTime(freq, t0);
-  if (to) osc.frequency.exponentialRampToValueAtTime(to, t0 + dur); // скольжение высоты — "падение" ноты
-  amp.gain.setValueAtTime(0, t0);
-  amp.gain.linearRampToValueAtTime(gain, t0 + 0.015);
-  amp.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-  osc.connect(amp).connect(ctx.destination);
-  osc.start(t0);
-  osc.stop(t0 + dur + 0.05);
+const soundBase = new URL('../audio/', document.currentScript.src);
+const sounds = new Map();
+for (const name of ['warning', 'reentry', 'level', 'chat', 'knockout', 'join', 'sound-on', 'sound-off']) {
+  const clip = new Audio(new URL(name + '.mp3', soundBase));
+  clip.preload = 'auto';
+  sounds.set(name, clip);
 }
 
 function canPlay() {
-  return soundOn && audio && audio.state === 'running';
+  return soundOn && audio?.state === 'running';
+}
+
+function playSound(name) {
+  if (name !== 'sound-off' && !canPlay()) return;
+  const clip = sounds.get(name);
+  clip.currentTime = 0;
+  clip.play().catch(err => console.warn('Звук табло:', err.message));
 }
 
 function playWarning() {
-  if (!canPlay()) return;
-  tone(880, 0, 0.22, { type: 'square', gain: 0.12 });
-  tone(880, 0.32, 0.22, { type: 'square', gain: 0.12 });
+  playSound('warning');
 }
 
 function playLevelUp() {
-  if (!canPlay()) return;
-  [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => tone(f, i * 0.16, 0.9, { type: 'triangle', gain: 0.3 }));
-}
-
-// те же простые синтезированные ноты, что у сигналов уровня, но свой характер у каждого события:
-// knockout — нисходящая минорная фраза, последняя нота "падает" вниз: человек вылетел
-function playKnockout() {
-  if (!canPlay()) return;
-  tone(783.99, 0, 0.22, { type: 'triangle', gain: 0.26 });  // G5
-  tone(622.25, 0.14, 0.22, { type: 'triangle', gain: 0.26 }); // D#5
-  tone(523.25, 0.28, 0.22, { type: 'triangle', gain: 0.26 }); // C5
-  tone(392, 0.44, 0.9, { type: 'triangle', gain: 0.3, to: 196 }); // G4 → G3
-}
-
-// re-entry / поздний вход — "заплатил": звонкий двухнотный "дзынь" монетки
-function playReentry() {
-  if (!canPlay()) return;
-  tone(987.77, 0, 0.09, { type: 'square', gain: 0.1 });     // B5
-  tone(1318.51, 0.08, 0.35, { type: 'square', gain: 0.1 }); // E6
+  playSound('level');
 }
 
 function playNewEvents(fresh) {
-  if (fresh.some(e => e.type === 'BUST')) playKnockout();
-  if (fresh.some(e => e.type === 'REBUY' || e.type === 'JOIN')) setTimeout(playReentry, fresh.some(e => e.type === 'BUST') ? 1300 : 0);
+  const busted = fresh.some(e => e.type === 'BUST');
+  if (busted) playSound('knockout');
+  if (fresh.some(e => e.type === 'REBUY')) {
+    if (busted) setTimeout(() => playSound('reentry'), 1300);
+    else playSound('reentry');
+  }
+  if (fresh.some(e => e.type === 'JOIN')) playSound('join');
 }
 
 function updateSoundButton() {
@@ -669,8 +653,10 @@ $('sound').addEventListener('click', e => {
     if (ctx) ctx.resume().then(updateSoundButton); // звук уже был включён — клик только разблокирует его
   } else {
     soundOn = !soundOn;
+    for (const clip of sounds.values()) clip.pause();
     try { localStorage.setItem('board-sound', soundOn ? 'on' : 'off'); } catch (err) {}
-    if (soundOn && ctx) ctx.resume().then(playLevelUp); // сразу слышно, как звучит и что громкость ок
+    if (!soundOn) playSound('sound-off');
+    else if (ctx) ctx.resume().then(() => playSound('sound-on'));
   }
   updateSoundButton();
 });
@@ -806,10 +792,7 @@ function showChatMessage(message) {
   text.textContent = message.text;
   toast.append(name, text);
   $('chat-toasts').appendChild(toast);
-  if (canPlay()) {
-    tone(659.25, 0, 0.1, { type: 'sine', gain: 0.12 });
-    tone(783.99, 0.1, 0.18, { type: 'sine', gain: 0.12 });
-  }
+  playSound('chat');
   setTimeout(() => toast.remove(), 10500);
 }
 
