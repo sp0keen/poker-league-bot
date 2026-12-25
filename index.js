@@ -1,8 +1,8 @@
 require('dotenv').config();
 const crypto = require('crypto');
 const { Telegraf, Markup, Input } = require('telegraf');
-const { PLACEMENT_POINTS, pointsMultiplier, applyMultiplier, gamePoints } = require('./scoring');
-const { financialResult } = require('./finance');
+const { PLACEMENT_POINTS, pointsMultiplier, tournamentStandings, gamePoints } = require('./src/scoring');
+const { financialResult } = require('./src/finance');
 const {
   registerPlayer,
   getAllPlayers,
@@ -33,9 +33,9 @@ const {
   getHeadToHead,
   getPlayerAchievements,
   checkAndUnlockAchievements
-} = require('./db');
-const { DYNAMIC_TITLES } = require('./titles');
-const { ACHIEVEMENTS } = require('./achievements');
+} = require('./src/db');
+const { DYNAMIC_TITLES } = require('./src/titles');
+const { ACHIEVEMENTS } = require('./src/achievements');
 const {
   CHIP_SETS,
   STANDARD_CHIPSET,
@@ -50,7 +50,7 @@ const {
   activeDenomsAtLevel,
   prizeBreakdown,
   parseChipSet
-} = require('./chipStructure');
+} = require('./src/chipStructure');
 const {
   getState,
   setState,
@@ -63,12 +63,13 @@ const {
   getAllPendingApprovals,
   removePendingApproval,
   gameEvents
-} = require('./state');
-const { startScoreboardServer } = require('./scoreboard');
-const { RECAP_BUTTON, menuHasRecap, recapReply } = require('./year-recap/links');
-const { prepareRecap } = require('./year-recap/production');
-const { createBackupArchive, inspectBackupArchive, applyBackupArchive } = require('./backup');
+} = require('./src/state');
+const { startScoreboardServer } = require('./src/scoreboard');
+const { RECAP_BUTTON, menuHasRecap, recapReply } = require('./src/year-recap/links');
+const { prepareRecap } = require('./src/year-recap/production');
+const { createBackupArchive, inspectBackupArchive, applyBackupArchive } = require('./src/backup');
 const fs = require('fs');
+const { PROJECT_ROOT } = require('./src/paths');
 
 const BOT_TOKEN = process.env.BOT_TOKEN;
 // веб-табло: публичный адрес (https://191-44-113-101.sslip.io) — без него кнопки "Табло" в закрепе нет,
@@ -1069,54 +1070,16 @@ function blindsTableHtml(levels, denomSchedule, rebuyRule, rebuysAllowed, maxSta
 // (N - позиция выбывания, назад это место не меняется, даже если позже выбьют ещё кого-то) —
 // и, соответственно, зафиксированные очки; те, кто ещё играет, гарантированно на местах лучше
 // любого выбывшего, но между собой их место пока не определено
-function liveStandingsHtml(state, N, prizes, unit) {
+function liveStandingsHtml(state, prizes, unit) {
   const prizeForPlaceNow = place => {
     const p = prizes.find(x => x.place === place);
     return p && p.amount > 0 ? `${p.amount} ${unit}` : '—';
   };
-  const remainingIds = remainingPlayers(state);
-  const bustedIds = state.busted;
   const multiplier = statePointsMultiplier(state);
-  // место (и с ним очки за него) ещё не определено, но докупки/выбивания уже реально случились —
-  // показываем то, что уже точно набежало, а не глухой прочерк, будто ничего не произошло
-  const rows = remainingIds.map(id => {
-    const partial = applyMultiplier(state.knockouts[id] - 2 * state.rebuys[id], multiplier);
-    return {
-      id,
-      points: partial,
-      placeLabel: '🟢',
-      pointsLabel: partial === 0 ? '0' : `${partial > 0 ? '+' : ''}${partial}`,
-      prizeLabel: '—',
-      rebuys: state.rebuys[id],
-      knockouts: state.knockouts[id]
-    };
-  });
-  for (let i = bustedIds.length - 1; i >= 0; i--) {
-    const id = bustedIds[i];
-    const place = N - i;
-    const { total: points } = gamePoints({
-      place,
-      N,
-      rebuys: state.rebuys[id],
-      knockouts: state.knockouts[id],
-      multiplier
-    });
-    rows.push({
-      id,
-      points,
-      placeLabel: String(place),
-      pointsLabel: `${points > 0 ? '+' : ''}${points}`,
-      prizeLabel: prizeForPlaceNow(place),
-      rebuys: state.rebuys[id],
-      knockouts: state.knockouts[id]
-    });
-  }
-  // по очкам от большего к меньшему — даже у тех, кто ещё играет и место кому не определено
-  rows.sort((a, b) => b.points - a.points);
-  const body = rows
-    .map(
-      r =>
-        `<tr><td>${r.placeLabel}</td><td>${esc(state.players[r.id])}</td><td>${r.pointsLabel}</td><td>${r.prizeLabel}</td><td>${r.rebuys}</td><td>${r.knockouts}</td></tr>`
+  const body = tournamentStandings(state)
+    .map(({ id, place, points }) =>
+      `<tr><td>${place ?? '🟢'}</td><td>${esc(state.players[id])}</td><td>${points > 0 ? '+' : ''}${points}</td>` +
+      `<td>${prizeForPlaceNow(place)}</td><td>${state.rebuys[id]}</td><td>${state.knockouts[id]}</td></tr>`
     )
     .join('');
   return (
@@ -1161,7 +1124,7 @@ function gameRulesHtml({ state, stackResult, levels, rebuyRule, denomSchedule, b
     html +=
       `<h3>🏆 Призовые на текущий момент</h3>` +
       `<table><tr><th>Место</th><th>Приз</th></tr>${prizeTableRows(currentPrizes, unit)}</table>` +
-      liveStandingsHtml(state, N, currentPrizes, unit) +
+      liveStandingsHtml(state, currentPrizes, unit) +
       moneyLineHtml(state) +
       reserveLineHtml(maxRebuyStacksNow(state), reentryOffBySettings(state));
   } else {
@@ -1960,6 +1923,9 @@ function scoreboardView(state) {
     buyIn: state.buyIn || 0,
     chipStack: state.chipStack || NOMINAL_CHIP_STACK,
     maxRebuys: maxRebuysConfigured(state),
+    multiplier: statePointsMultiplier(state),
+    standings: tournamentStandings(state),
+    prizes: prizeBreakdown(totalInvested(state), Object.keys(state.players).length),
     levels,
     blindLevel: state.blindLevel || 0,
     lastRebuyLevel: lastRe,
@@ -3428,7 +3394,7 @@ setInterval(() => {
 (async () => {
   const me = await bot.telegram.getMe();
   BOT_USERNAME = me.username;
-  const recap = prepareRecap(require('better-sqlite3'), process.env, __dirname);
+  const recap = prepareRecap(require('better-sqlite3'), process.env, PROJECT_ROOT);
   recapLinks = recap.links;
   console.log(`Poker bot started (long polling) as @${BOT_USERNAME}`);
   startScoreboardServer({

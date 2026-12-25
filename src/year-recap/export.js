@@ -5,8 +5,13 @@ const { parseArgs } = require('node:util');
 const { buildReports, readGames } = require('./stats');
 const { parseLinks } = require('./links');
 const { renderReport } = require('./render');
+const { WEB_ROOT } = require('../paths');
 
-const ASSETS = ['recap.css', 'recap.js', 'aces.webp'];
+const ASSETS = {
+  'recap.css': path.join(WEB_ROOT, 'css', 'recap.css'),
+  'recap.js': path.join(WEB_ROOT, 'js', 'recap.js'),
+  'aces.webp': path.join(WEB_ROOT, 'img', 'aces.webp')
+};
 
 function atomicWrite(file, content, mode = 0o644) {
   const temp = path.join(path.dirname(file), `.recap-${randomUUID()}.tmp`);
@@ -19,8 +24,8 @@ function atomicWrite(file, content, mode = 0o644) {
 }
 
 function writeAssets(directory) {
-  for (const asset of ASSETS) {
-    atomicWrite(path.join(directory, asset), fs.readFileSync(path.join(__dirname, asset)));
+  for (const [asset, source] of Object.entries(ASSETS)) {
+    atomicWrite(path.join(directory, asset), fs.readFileSync(source));
   }
 }
 

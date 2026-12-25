@@ -1,11 +1,12 @@
 const fs = require('fs');
 const path = require('path');
+const { PROJECT_ROOT } = require('./paths');
 const zlib = require('zlib');
 const { backupDatabaseTo, closeDatabase } = require('./db');
 const { GAMES_FILE, APPROVALS_FILE } = require('./state');
 
-const DB_PATH = path.join(__dirname, 'poker.db');
-const TMP_SNAPSHOT_PATH = path.join(__dirname, '.backup-snapshot.db');
+const DB_PATH = path.join(PROJECT_ROOT, 'poker.db');
+const TMP_SNAPSHOT_PATH = path.join(PROJECT_ROOT, '.backup-snapshot.db');
 
 // ---------- минимальный tar (ustar), только обычные файлы — без внешних зависимостей ----------
 
@@ -73,7 +74,7 @@ async function createBackupArchive() {
   const gz = zlib.gzipSync(tarBuffer);
 
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-  const outPath = path.join(__dirname, `poker-backup-${stamp}.tar.gz`);
+  const outPath = path.join(PROJECT_ROOT, `poker-backup-${stamp}.tar.gz`);
   fs.writeFileSync(outPath, gz);
   return outPath;
 }
@@ -103,7 +104,7 @@ function inspectBackupArchive(buffer) {
 function applyBackupArchive(files) {
   closeDatabase();
   ['poker.db-wal', 'poker.db-shm'].forEach(suffix => {
-    const p = path.join(__dirname, suffix);
+    const p = path.join(PROJECT_ROOT, suffix);
     if (fs.existsSync(p)) fs.unlinkSync(p);
   });
   fs.writeFileSync(DB_PATH, files['poker.db']);

@@ -1,0 +1,202 @@
+/* Общая разметка и размеры остаются в scoreboard.html. */
+:root {
+  --bg: #051724;
+  --border: #396079;
+  --line: #b6e4ff2e;
+  --text-2: #e0eff9;
+  --dim: #adcadc;
+  --blue: #94e5fc;
+  --gold: #ffda8b;
+  --green: #71edc6;
+  --red: #ff98a3;
+  --forest: url("../img/winter-preview.png") center / cover no-repeat;
+}
+body {
+  background: linear-gradient(#00131e55, #03142222) fixed, var(--forest) fixed, var(--bg);
+}
+.header { position: relative; text-shadow: 0 1px 5px #00121e }
+.header::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  top: calc(100% + var(--gap) - .8rem);
+  inset-inline: 0;
+  height: 2rem;
+  background: url("../img/winter-garland.svg") left top / 20rem 2rem round no-repeat;
+  z-index: 1;
+  animation: glow 3s ease-in-out infinite alternate;
+}
+@media (max-width: 700px) {
+  .header::after { top: calc(100% - .55rem); z-index: 3 }
+}
+@keyframes glow { from { opacity: .76 } to { opacity: 1 } }
+[data-effect="BUST"] .countdown::before {
+  transform-origin: 25% 0;
+  animation: swing 1.65s ease-in-out;
+}
+@keyframes swing {
+  12% { transform: rotate(-9deg) }
+  32% { transform: rotate(6deg) }
+  53% { transform: rotate(-4deg) }
+  75% { transform: rotate(2deg) }
+}
+[data-effect="LEVEL"] { --accent: var(--gold) }
+[data-effect="LEVEL"] .countdown::before,
+[data-effect="LEVEL"] .countdown::after {
+  animation: frost-light .95s ease-in-out;
+}
+[data-effect="LEVEL"] .countdown::after { animation-delay: .35s }
+@keyframes frost-light {
+  45% { filter: brightness(1.5) drop-shadow(0 0 .6rem #ffce77bb) }
+}
+[data-effect="REBUY"] .header::after,
+[data-effect="JOIN"] .header::after,
+[data-effect="WIN"] .header::after {
+  animation: light-up 2s ease-out;
+}
+@keyframes light-up {
+  18%, 53% { opacity: 1; filter: brightness(1.8) drop-shadow(0 0 .45rem #ffd36e) }
+  37% { opacity: .85; filter: brightness(1.1) }
+}
+.logo {
+  position: relative;
+  background: linear-gradient(150deg, #5ed6ef, #0879a1 60%, #124076);
+  box-shadow: inset 0 1px 2px #fff9, 0 3px 20px #68e0ff35;
+}
+.logo::after {
+  content: "";
+  position: absolute;
+  width: 124%;
+  height: 80%;
+  left: -13%;
+  top: -41%;
+  background: url("../img/winter-hat.svg") center / contain no-repeat;
+  transform: rotate(-15deg);
+  filter: drop-shadow(0 2px 2px #00172c77);
+}
+button, input { background: #102f43 }
+button:hover, button[aria-expanded=true], button[aria-pressed=true], .chat-form button {
+  background: #155979;
+  border-color: #67b7d0;
+}
+.panel {
+  background: linear-gradient(125deg, #102d43ed, #071b2ee0);
+  box-shadow: inset 0 1px #d4f4ff1c, 0 10px 32px #0002;
+}
+.fund {
+  background: radial-gradient(ellipse at 82% 30%, #267787aa, transparent 62%),
+    linear-gradient(115deg, #102737, #11455acf);
+}
+#cobalt stop:nth-child(1) { stop-color: #83f8ff }
+#cobalt stop:nth-child(2) { stop-color: #0c8e9a }
+#cobalt stop:nth-child(3) { stop-color: #06355b }
+#cobalt stop:nth-child(4) { stop-color: #1999bc }
+.medal { box-shadow: inset 0 1px 2px #fff8, 0 0 .65rem #ffd89026 }
+
+/* Полярное сияние над лесом. Снег движется за цифрами, внутри центральной панели. */
+.levelcard, .levelcard.finished {
+  isolation: isolate;
+  position: relative;
+  background: radial-gradient(ellipse 75% 65% at 20% 5%, #24d6ac52, transparent),
+    radial-gradient(ellipse 75% 65% at 87% 35%, #5761ce60, transparent),
+    linear-gradient(145deg, #16699187, #0d568335 53%, transparent 85%),
+    url("../img/winter-preview.png") center bottom / 110% 100% no-repeat, var(--bg);
+  border-color: #91e6f875;
+}
+.levelcard::before {
+  content: "";
+  position: absolute;
+  inset: -21rem -3rem -5rem;
+  z-index: -1;
+  background:
+    radial-gradient(circle at 8% 12%, #edffff99 1px, transparent 2px),
+    radial-gradient(circle at 30% 46%, #edffff66 1.5px, transparent 2.5px),
+    radial-gradient(circle at 60% 19%, #edffff55 1px, transparent 1.5px),
+    radial-gradient(circle at 82% 64%, #edffff77 1px, transparent 2px),
+    radial-gradient(circle at 42% 85%, #edffff99 1px, transparent 1.5px),
+    radial-gradient(circle at 18% 72%, #edffff55 1px, transparent 2px);
+  background-size: 19rem 16rem, 27rem 16rem, 12rem 16rem, 17rem 16rem, 23rem 16rem, 14rem 16rem;
+  transform: skewY(-7deg);
+  animation: snowfall 14s linear infinite;
+}
+@keyframes snowfall {
+  from { transform: skewY(-7deg) }
+  50% { transform: translate(1rem, 8rem) skewY(-7deg) }
+  to { transform: translateY(16rem) skewY(-7deg) }
+}
+#level-title { color: var(--gold) }
+.blinds .label, .next { color: #bdeafa }
+.next strong { color: #def6ff }
+.blinds strong, #n-in, #winner-name { text-shadow: 0 .04em .14em #00132766 }
+.level-timer {
+  background: #03142433;
+  border-color: #a7eaff4a;
+}
+/* Заливка показывает прошедшую часть уровня, сохраняя видимым пейзаж. */
+.level-timer::before {
+  transform-origin: left;
+  transform: scaleX(var(--elapsed, 0));
+  background: linear-gradient(#64eed238, #29bace18);
+  border-top: .2rem solid var(--blue);
+}
+.warning .level-timer::before {
+  background: linear-gradient(#ffc36d38, #ffae5418);
+  border-color: var(--gold);
+}
+.levelcard.finished { border-color: #ffda8b88 }
+.results {
+  background: radial-gradient(ellipse at 50% 12%, #ffc55b38, transparent 47%),
+    linear-gradient(#03152522, #00152766);
+}
+.finished .times { background: #031524aa }
+@media (min-width: 1000px) and (orientation: landscape) {
+  .levelcard:not(.finished) .times { background: #031b30a8 }
+}
+
+/* В узком окне игрушки обрамляют номер уровня, на ТВ — отсчёт времени. */
+.results::before, .results::after, .countdown::before, .countdown::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  width: min(23%, 8rem);
+  aspect-ratio: 210 / 152;
+  background: top center / 100% 100% no-repeat;
+  filter: drop-shadow(0 .2rem .25rem #00132688);
+  pointer-events: none;
+}
+.results::before, .countdown::before { left: 0; background-image: url("../img/winter-poker.svg#left") }
+.results::after, .countdown::after { right: 0; background-image: url("../img/winter-poker.svg#right") }
+@media (min-width: 1000px) and (orientation: landscape) {
+  .countdown { position: relative }
+  .countdown::before, .countdown::after { top: 50%; width: 23%; z-index: 1 }
+  .countdown:has(.message)::before, .countdown:has(.message)::after { width: 15% }
+  .results::before, .results::after { width: min(28%, 12rem) }
+}
+
+.step::before { background: #2e5166 }
+.step.past::before { background: #61bbd1 }
+.cur::before { background: linear-gradient(90deg, #61bbd1 50%, #2e5166 50%) }
+.dot { background: #143649; border-color: #47728a }
+.past .dot { background: #19536c; border-color: #61bbd1 }
+.cur .dot {
+  background: linear-gradient(#e1feff, #78dff0);
+  border-color: #fff;
+  color: #09263b;
+  box-shadow: 0 0 1rem #57e1ff99;
+}
+.reend .dot { border-color: var(--gold) }
+.ev.level .ico { background: #5ac6eb26 }
+.chat-panel, .chat-toast { background: #0c293d; border-color: var(--border) }
+.overlay, .auth-gate {
+  background: radial-gradient(ellipse at 50% 25%, #15839a52, transparent 65%), var(--forest), var(--bg);
+}
+.pause-overlay {
+  background: radial-gradient(ellipse 45vmin 38vmin, #031724df 15%, transparent), #011523ba;
+}
+.pause-overlay svg { display: none }
+.pause-overlay::before {
+  content: "";
+  width: 44vmin;
+  aspect-ratio: 320 / 368;
+  background: url("../img/winter-poker.svg") center / contain no-repeat;
+}
