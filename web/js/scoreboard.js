@@ -612,22 +612,11 @@ function renderTimers() {
 }
 
 /* ============ звук ============ */
-// Браузер разрешает воспроизведение после взаимодействия со страницей.
-// выбор запоминается, но после перезагрузки звук снова ждёт любого клика по странице
 const WARN_MS = 60000;
-let audio = null;
+let autoplayBlocked = false;
 let soundOn = true;
 try { soundOn = localStorage.getItem('board-sound') !== 'off'; } catch (e) {}
 
-function audioCtx() {
-  if (!audio) {
-    const Ctx = window.AudioContext || window.webkitAudioContext;
-    if (!Ctx) return null;
-    audio = new Ctx();
-    audio.onstatechange = updateSoundButton;
-  }
-  return audio;
-}
 
 const soundBase = new URL('../audio/', document.currentScript.src);
 const sounds = new Map();
@@ -638,15 +627,19 @@ for (const name of ['warning', 'reentry', 'level', 'chat', 'knockout', 'join', '
   sounds.set(name, clip);
 }
 
-function canPlay() {
-  return soundOn && audio?.state === 'running';
-}
-
 function playSound(name) {
-  if (name !== 'sound-off' && !canPlay()) return;
+  if (name !== 'sound-off' && !soundOn) return;
   const clip = sounds.get(name);
   clip.currentTime = 0;
-  clip.play().catch(err => console.warn('Звук табло:', err.message));
+  clip.play().then(() => {
+    autoplayBlocked = false;
+    updateSoundButton();
+  }).catch(err => {
+    if (err.name === 'NotAllowedError' && soundOn) {
+      autoplayBlocked = true;
+      updateSoundButton();
+    }
+  });
 }
 
 function playWarning() {
@@ -669,8 +662,8 @@ function playNewEvents(fresh) {
 
 function updateSoundButton() {
   const btn = $('sound');
-  const waiting = soundOn && (!audio || audio.state !== 'running');
-  const active = soundOn && !waiting;
+  const waiting = soundOn && autoplayBlocked;
+  const active = soundOn;
   btn.title = waiting ? 'Нажмите, чтобы включить звук' : active ? 'Выключить звук' : 'Включить звук';
   btn.setAttribute('aria-label', btn.title);
   btn.setAttribute('aria-pressed', String(active));
@@ -679,28 +672,13 @@ function updateSoundButton() {
 
 $('sound').addEventListener('click', e => {
   e.stopPropagation();
-  // состояние — до создания/возобновления контекста: в момент клика браузер уже разрешает звук,
-  // и иначе "разблокировка" после перезагрузки выглядела бы как "звук работает — выключить"
-  const waiting = soundOn && (!audio || audio.state !== 'running');
-  const ctx = audioCtx();
-  if (waiting) {
-    if (ctx) ctx.resume().then(updateSoundButton); // звук уже был включён — клик только разблокирует его
-  } else {
-    soundOn = !soundOn;
-    for (const clip of sounds.values()) clip.pause();
-    try { localStorage.setItem('board-sound', soundOn ? 'on' : 'off'); } catch (err) {}
-    if (!soundOn) playSound('sound-off');
-    else if (ctx) ctx.resume().then(() => playSound('sound-on'));
-  }
+  if (!autoplayBlocked) soundOn = !soundOn;
+  autoplayBlocked = false;
+  for (const clip of sounds.values()) clip.pause();
+  try { localStorage.setItem('board-sound', soundOn ? 'on' : 'off'); } catch (err) {}
+  playSound(soundOn ? 'sound-on' : 'sound-off');
   updateSoundButton();
 });
-// звук включён, но браузер его ещё не разрешил — подойдёт любой клик по странице
-addEventListener('pointerdown', e => {
-  if (e.target.closest('#sound')) return; // кнопка разбирается сама
-  if (soundOn && audioCtx() && audio.state !== 'running') audio.resume();
-});
-// Если браузер разрешает автовоспроизведение, звук доступен сразу.
-if (soundOn) audioCtx();
 updateSoundButton();
 
 /* полноэкранный режим табло */

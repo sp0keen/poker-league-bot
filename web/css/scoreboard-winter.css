@@ -34,6 +34,16 @@ body {
   transform-origin: 25% 0;
   animation: swing 1.65s ease-in-out;
 }
+[data-effect="BUST"] .countdown::after {
+  transform-origin: 75% 0;
+  animation: swing-right 1.5s ease-in-out .16s;
+}
+@keyframes swing-right {
+  14% { transform: rotate(7deg) }
+  36% { transform: rotate(-5deg) }
+  58% { transform: rotate(3deg) }
+  78% { transform: rotate(-1deg) }
+}
 @keyframes swing {
   12% { transform: rotate(-9deg) }
   32% { transform: rotate(6deg) }
