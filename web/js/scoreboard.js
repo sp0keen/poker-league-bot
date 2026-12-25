@@ -476,6 +476,7 @@ function showEffect(type, g, event) {
         cue.append(symbol);
       }
     }
+    void cue.offsetWidth;
     cue.hidden = false;
   }
   // Перезапускаем эффект даже для двух нокаутов подряд.
