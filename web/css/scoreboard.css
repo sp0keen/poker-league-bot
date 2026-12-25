@@ -236,8 +236,10 @@ td { border-top: 1px solid var(--line); color: var(--text-2) }
   to { transform: translate(var(--drift), 115vh) rotate(35deg); opacity: 0 }
 }
 .event-cue[data-effect="BUST"] > svg { animation: knockout .6s ease-out }
-.event-cue[data-effect="BUST"] i { color: #ff2030 }
-.event-cue[data-effect="BUST"] i svg { display: block; width: 6vmin; height: 6vmin; opacity: .55 }
+.event-cue[data-effect="BUST"] i svg {
+  display: block; width: 6vmin; height: 6vmin;
+  color: #ff0024;
+}
 .event-cue > b, .event-cue > svg, .event-cue > span { position: relative; z-index: 1 }
 @keyframes knockout {
   0% { transform: scale(2.2); opacity: 0 }
@@ -372,9 +374,14 @@ td { border-top: 1px solid var(--line); color: var(--text-2) }
 .dot {
   position: relative;
   display: grid; place-items: center;
+  line-height: 1;
   width: 2.2rem; height: 2.2rem; margin: auto;
   border-radius: 50%; border: 1px solid #47608a;
   background: #1c3157; font-weight: 650;
+}
+.dot > span { text-box: trim-both cap alphabetic; transform: translateY(-.07em) }
+@supports (text-box: trim-both cap alphabetic) {
+  .dot > span { transform: none }
 }
 .past { color: var(--dim) }
 .past .dot { background: #254880; border-color: #568ef1; color: white }

@@ -277,7 +277,7 @@ function renderStatic(g, d, fresh) {
   if (ladder.dataset.sig !== ladderSig) {
     ladder.dataset.sig = ladderSig;
     ladder.innerHTML = lv.map((l, i) =>
-      `<div class="step${i === lastRe ? ' reend' : ''}"><div class="dot">${i + 1}</div><div class="b">${l.sb}/${l.bb}</div><div class="m">${l.minutes} мин</div></div>`).join('');
+      `<div class="step${i === lastRe ? ' reend' : ''}"><div class="dot"><span>${i + 1}</span></div><div class="b">${l.sb}/${l.bb}</div><div class="m">${l.minutes} мин</div></div>`).join('');
   }
   [...ladder.children].forEach((step, i) => {
     step.classList.toggle('past', i < cur);
