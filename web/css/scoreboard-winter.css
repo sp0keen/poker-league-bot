@@ -207,6 +207,6 @@ button:hover, button[aria-expanded=true], button[aria-pressed=true], .chat-form 
 .pause-overlay:not(.event-cue)::before {
   content: "";
   width: 44vmin;
-  aspect-ratio: 320 / 368;
-  background: url("../img/winter-poker.svg") center / contain no-repeat;
+  aspect-ratio: 320 / 388;
+  background: url("../img/winter-poker.svg?v=2") center / contain no-repeat;
 }
