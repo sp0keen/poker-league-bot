@@ -225,7 +225,7 @@ td { border-top: 1px solid var(--line); color: var(--text-2) }
 }
 @keyframes symbols-fall {
   from { transform: translateY(0) rotate(-20deg); opacity: .8 }
-  to { transform: translateY(115vh) rotate(35deg); opacity: 0 }
+  to { transform: translate(var(--drift), 115vh) rotate(35deg); opacity: 0 }
 }
 .event-cue[data-effect="BUST"] svg { animation: knockout .6s ease-out }
 @keyframes knockout {

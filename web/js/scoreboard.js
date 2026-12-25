@@ -469,8 +469,10 @@ function showEffect(type, g, event) {
       for (let i = 0; i < 22; i++) {
         const symbol = document.createElement('i');
         symbol.textContent = type === 'REBUY' ? '$' : '+';
-        symbol.style.left = `${(i * 37 + 3) % 97}%`;
-        symbol.style.animationDelay = `${i % 7 * .07}s`;
+        symbol.style.left = `${Math.random() * 96}%`;
+        symbol.style.animationDelay = `${Math.random() * .65}s`;
+        symbol.style.animationDuration = `${1.6 + Math.random() * .55}s`;
+        symbol.style.setProperty('--drift', `${(Math.random() - .5) * 10}vw`);
         cue.append(symbol);
       }
     }
