@@ -814,6 +814,130 @@ function setStatus(label, pending = false) {
   $('pause-offline').hidden = !disconnected;
 }
 
+const actions = $('actions');
+const actionDialog = $('action-dialog');
+const actionChoices = $('action-choices');
+const mobileActions = matchMedia('(max-width: 700px)');
+const actionIcons = {
+  pause: lineIcon('<path d="M8 5v14M16 5v14"/>'),
+  resume: lineIcon('<path d="M6 4v16l14-8z"/>'),
+  bust: lineIcon('<circle cx="12" cy="12" r="8"/><path d="M12 1v6m0 10v6M1 12h6m10 0h6"/>'),
+  rebuy: lineIcon('<path d="M20 10a8 8 0 0 0-14-4L3 9m0-5v5h5M4 14a8 8 0 0 0 14 4l3-3m0 5v-5h-5"/>'),
+  undo: lineIcon('<path d="M9 5l-6 6 6 6M3 11h11a7 7 0 0 1 7 7"/>'),
+  join: lineIcon('<circle cx="8" cy="7" r="4"/><path d="M1 21a7 7 0 0 1 14 0M19 7v8m-4-4h8"/>')
+};
+let controlOptions = null;
+let controlPending = false;
+let controlRevision = 0;
+
+function showChoices(title, choices = []) {
+  $('action-title').textContent = title;
+  actionChoices.replaceChildren();
+  for (const [label, select] of choices) {
+    const button = document.createElement('button');
+    button.textContent = label;
+    button.onclick = select;
+    actionChoices.append(button);
+  }
+  if (!actionDialog.open) actionDialog.showModal();
+}
+
+async function sendControl(request) {
+  const response = await fetch(`/t/${LIVE_KEY}/control`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(request)
+  });
+  const result = await response.json();
+  if (response.status === 401) return { login: true };
+  if (response.status === 403 || response.status === 404) return null;
+  if (!response.ok) throw new Error(result.error || 'Не удалось выполнить действие');
+  return result;
+}
+
+function updateActions() {
+  const options = controlOptions;
+  actions.hidden = !mobileActions.matches || game?.status !== 'live' || !options || !$('auth-gate').hidden;
+  if (actions.hidden) {
+    actionDialog.close();
+    return;
+  }
+  const paused = game.timer?.pausedRemainingMs != null;
+  const enabled = {
+    pause: options.timer, bust: options.active?.length > 1, rebuy: options.eligible?.length,
+    undo: options.last, join: options.available?.length
+  };
+  for (const button of actions.children) {
+    const action = button.dataset.action;
+    const resume = action === 'pause' && paused;
+    button.innerHTML = actionIcons[resume ? 'resume' : action];
+    if (action === 'pause') button.setAttribute('aria-label', resume ? 'Продолжить' : 'Пауза');
+    button.title = button.getAttribute('aria-label');
+    button.disabled = controlPending || disconnected || (!options.login && (!enabled[action] || (paused && !resume)));
+  }
+}
+
+async function refreshActions() {
+  const revision = ++controlRevision;
+  if (!mobileActions.matches || game?.status !== 'live' || !$('auth-gate').hidden) {
+    controlOptions = null;
+    updateActions();
+    return;
+  }
+  const options = LIVE_KEY ? await sendControl({ action: 'options' }).catch(() => null) : {
+    timer: true, active: Object.keys(game.players).filter(id => !game.busted.includes(id)),
+    eligible: game.busted, available: [], last: game.log.at(-1)
+  };
+  if (revision !== controlRevision) return;
+  controlOptions = options;
+  updateActions();
+}
+
+async function runAction(action, revision, id, by) {
+  if (controlPending) return;
+  controlPending = true;
+  updateActions();
+  actionDialog.close();
+  try {
+    const result = await sendControl({ action, id, by, revision });
+    if (!result || result.login) throw new Error('Войдите заново для управления турниром');
+  } catch (error) {
+    showChoices(error.message);
+  } finally {
+    controlPending = false;
+    refreshActions();
+  }
+}
+
+actions.addEventListener('click', event => {
+  const action = event.target.closest('button')?.dataset.action;
+  if (!action || !controlOptions) return;
+  if (!LIVE_KEY) {
+    if (action === 'pause') dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyP' }));
+    else showChoices('Управление доступно на живом турнире');
+    return;
+  }
+  if (controlOptions.login) {
+    showChoices('Подтвердите аккаунт Telegram для управления');
+    mountTelegramLogin(actionChoices);
+    return;
+  }
+  const options = controlOptions;
+  if (action === 'pause') return runAction(action, options.revision);
+  if (action === 'undo') return showChoices('Отменить последнее действие? ' + options.last,
+    [['Отменить действие', () => runAction(action, options.revision)]]);
+  const choose = player => {
+    if (action !== 'bust') return runAction(action, options.revision, player.id);
+    const choices = options.active.filter(p => p.id !== player.id)
+      .map(p => [p.name, () => runAction(action, options.revision, player.id, p.id)]);
+    choices.push(['Без knockout', () => runAction(action, options.revision, player.id, null)]);
+    showChoices('Кто выбил ' + player.name + '?', choices);
+  };
+  const list = { bust: options.active, rebuy: options.eligible, join: options.available }[action];
+  showChoices({ bust: 'Кто выбыл?', rebuy: 'Кто возвращается?', join: 'Кого добавить?' }[action],
+    list.map(p => [p.name, () => choose(p)]));
+});
+$('action-close').onclick = () => actionDialog.close();
+mobileActions.addEventListener('change', refreshActions);
+
 function receive(data) {
   if (disconnected) {
     clearEffect();
@@ -824,6 +948,7 @@ function receive(data) {
   if (data.serverNow) clockOffset = data.serverNow - Date.now();
   if (Number.isFinite(data.viewers)) $('viewer-count').textContent = data.viewers;
   render(data);
+  refreshActions();
 }
 
 /* ============ чат зрителей ============ */
@@ -835,18 +960,25 @@ function acceptTelegramAuth(user) {
   const profile = { ...user }; delete profile.hash;
   fetch(`/t/${LIVE_KEY}/auth`, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ user: profile, hash }) })
     .then(res => res.ok ? res.json() : null)
-    .then(data => { if (!data) return; localStorage.setItem('board-auth-name-v1', data.name || 'Зритель'); location.reload(); })
+    .then(data => {
+      if (!data) return;
+      localStorage.setItem('board-auth-name-v1', data.name || 'Зритель');
+      location.reload();
+    })
     .catch(() => {});
 }
 window.onTelegramAuth = acceptTelegramAuth;
-if (!chatName && LIVE_KEY) {
-  $('auth-gate').hidden = false;
-  $('stage').inert = true;
+function mountTelegramLogin(container) {
   const widget = document.createElement('script');
   widget.src = 'https://telegram.org/js/telegram-widget.js?22'; widget.async = true;
   widget.dataset.telegramLogin = document.querySelector('meta[name="telegram-bot-username"]').content; widget.dataset.size = 'large';
   widget.dataset.userpic = 'false'; widget.dataset.onauth = 'onTelegramAuth(user)';
-  $('telegram-auth').appendChild(widget);
+  container.appendChild(widget);
+}
+if (!chatName && LIVE_KEY) {
+  $('auth-gate').hidden = false;
+  $('stage').inert = true;
+  mountTelegramLogin($('telegram-auth'));
 }
 
 function showChatMessage(message) {
@@ -902,6 +1034,7 @@ if (LIVE_KEY) {
   const src = new EventSource(`/t/${LIVE_KEY}/stream`);
   src.addEventListener('error', () => {
     disconnected = true;
+    updateActions();
     setStatus('Нет связи', true);
   });
   src.addEventListener('state', e => receive(JSON.parse(e.data)));
@@ -916,6 +1049,7 @@ if (LIVE_KEY) {
     }
   }
   render(demo);
+  refreshActions();
   // демо: → — следующий уровень, B — knockout, R — re-entry, P — пауза
   addEventListener('keydown', e => {
     if (e.target === $('chat-input') || game.status === 'finished') return;
@@ -927,7 +1061,8 @@ if (LIVE_KEY) {
         g.timer.levelEndsAt = now() + g.timer.pausedRemainingMs;
         g.timer.pausedRemainingMs = null;
       }
-      return render(g);
+      render(g);
+      return refreshActions();
     }
     if (g.timer.pausedRemainingMs != null) return;
     if (e.key === 'ArrowRight') return demoNextLevel(g);

@@ -164,6 +164,18 @@
   <p id="chat-error" role="alert" hidden>Не удалось отправить сообщение</p>
 </div>
 <div id="chat-toasts" aria-live="polite"></div>
+<nav id="actions" class="board-nav is-stuck" aria-label="Управление турниром" hidden>
+  <button data-action="pause" aria-label="Пауза"></button>
+  <button data-action="bust" aria-label="Knockout"></button>
+  <button data-action="rebuy" aria-label="Re-entry"></button>
+  <button data-action="undo" aria-label="Отменить действие"></button>
+  <button data-action="join" aria-label="Добавить игрока"></button>
+</nav>
+<dialog id="action-dialog" aria-labelledby="action-title">
+  <h2 id="action-title"></h2>
+  <div id="action-choices"></div>
+  <button id="action-close">Закрыть</button>
+</dialog>
 
 <script src="../js/scoreboard.js"></script>
 </body>

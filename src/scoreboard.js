@@ -51,7 +51,9 @@ const HEARTBEAT_MS = 25000; // комментарий в поток, чтобы 
 const DEBOUNCE_MS = 150; // несколько setState подряд (действие + обновление закрепа) — одна рассылка
 const FINISHED_TTL_MS = 12 * 60 * 60 * 1000; // сколько показываем итог после конца турнира
 
-function startScoreboardServer({ port, host, gameEvents, getActiveGames, toView, botUsername, botToken, recapRoot }) {
+function startScoreboardServer({ port, host, gameEvents, getActiveGames, toView, botUsername, botToken, recapRoot, control }) {
+  const sessions = new Map();
+  const ttl = 86400 * 1000;
   const clients = new Map(); // boardKey -> Set<res>
   const finished = new Map(); // boardKey -> { view, at } — столы, которые уже закрыты
   const pendingSend = new Map(); // boardKey -> timeout
@@ -168,13 +170,34 @@ function startScoreboardServer({ port, host, gameEvents, getActiveGames, toView,
       });
       return;
     }
-    const m = url.pathname.match(/^\/t\/([A-Za-z0-9_-]{6,64})(\/state|\/stream|\/chat|\/auth)?\/?$/);
+    const m = url.pathname.match(/^\/t\/([A-Za-z0-9_-]{6,64})(\/state|\/stream|\/chat|\/auth|\/control)?\/?$/);
     const baseHeaders = { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' };
-    if (!m || (req.method !== 'GET' && !(req.method === 'POST' && (m[2] === '/chat' || m[2] === '/auth'))) ) {
+    if (!m || (['/chat', '/auth', '/control'].includes(m[2]) ? req.method !== 'POST' : req.method !== 'GET')) {
       res.writeHead(404, { ...baseHeaders, 'Content-Type': 'text/plain; charset=utf-8' });
       return res.end('Not found');
     }
     const [, key, sub] = m;
+
+    if (sub === '/control') {
+      const session = sessions.get(req.headers.cookie?.match(/(?:^|; *)__Host-poker=([\w-]+)/)?.[1]);
+      const respond = (status, data) => {
+        res.writeHead(status, { ...baseHeaders, 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify(data));
+      };
+      if (!session || session.expiry <= Date.now() || !control) return respond(401, {});
+      if (req.headers['content-type'] !== 'application/json' || req.headers['sec-fetch-site'] === 'cross-site') {
+        return respond(403, {});
+      }
+      readBody(req).then(async raw => {
+        const input = JSON.parse(raw);
+        const table = findActive(key);
+        if (!table) return respond(404, {});
+        const result = await control(table, session.user, input);
+        if (!result) return respond(403, {});
+        respond(result.error ? 409 : 200, result);
+      }).catch(() => respond(500, { error: 'Проверьте состояние стола перед повтором' }));
+      return;
+    }
 
     if (sub === '/chat') {
       if (!viewFor(key)) {
@@ -217,12 +240,17 @@ function startScoreboardServer({ port, host, gameEvents, getActiveGames, toView,
         const secret = botToken ? crypto.createHash('sha256').update(botToken).digest() : null;
         const expected = secret && check ? crypto.createHmac('sha256', secret).update(check).digest('hex') : '';
         const age = user && Number(user.auth_date) ? Date.now() / 1000 - Number(user.auth_date) : Infinity;
-        const valid = hash.length === expected.length && hash && expected && crypto.timingSafeEqual(Buffer.from(hash), Buffer.from(expected));
+        const valid = /^[a-f0-9]{64}$/.test(hash) && expected && Number.isSafeInteger(Number(user.id)) &&
+          Number(user.id) > 0 && crypto.timingSafeEqual(Buffer.from(hash), Buffer.from(expected));
         if (!valid || age < -60 || age > 86400) {
           res.writeHead(401, { ...baseHeaders, 'Content-Type': 'application/json; charset=utf-8' });
           return res.end(JSON.stringify({ error: 'Telegram authorization failed' }));
         }
-        res.writeHead(200, { ...baseHeaders, 'Content-Type': 'application/json; charset=utf-8' });
+        const token = crypto.randomBytes(32).toString('base64url');
+        for (const [id, session] of sessions) if (session.expiry <= Date.now()) sessions.delete(id);
+        sessions.set(token, { user: { ...user, id: Number(user.id) }, expiry: Date.now() + ttl });
+        res.writeHead(200, { ...baseHeaders, 'Content-Type': 'application/json; charset=utf-8',
+          'Set-Cookie': `__Host-poker=${token}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=86400` });
         res.end(JSON.stringify({ name: [user.first_name, user.last_name].filter(Boolean).join(' ') || user.username || 'Зритель' }));
       }).catch(() => res.end(JSON.stringify({ error: 'Invalid authorization request' })));
       return;

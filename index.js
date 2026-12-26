@@ -2096,10 +2096,7 @@ setInterval(() => {
   timerTick().catch(err => console.error('Timer tick failed:', err.message));
 }, TIMER_TICK_MS).unref();
 
-function setTimerPaused(ctx, paused) {
-  const ownerId = gameOwnerId(ctx);
-  const state = getState(ownerId);
-  if (!state) return showPanel(ctx, 'Нет активной игры.', replyKb(menuRows(ctx)));
+function changePause(ownerId, state, paused) {
   if (state.timer && paused !== isTimerPaused(state)) {
     if (paused) {
       state.timer.pausedRemainingMs = timerRemainingMs(state);
@@ -2110,6 +2107,13 @@ function setTimerPaused(ctx, paused) {
     setState(ownerId, state);
     refreshTimerMessage(ownerId, { force: true });
   }
+}
+
+function setTimerPaused(ctx, paused) {
+  const ownerId = gameOwnerId(ctx);
+  const state = getState(ownerId);
+  if (!state) return showPanel(ctx, 'Нет активной игры.', replyKb(menuRows(ctx)));
+  changePause(ownerId, state, paused);
   const note = paused ? '⏸ <b>Таймер на паузе</b>' : '⏯ <b>Таймер снова идёт</b>';
   showRichPanel(ctx, `<p>${note}</p>` + statusHtml(state), gameRows(state));
 }
@@ -2198,10 +2202,7 @@ bot.action(/^rebuy:(\d+)$/, ctx => {
   if (!state.players[id]) return ctx.answerCbQuery('Игрок не найден');
   const bustedIndex = state.busted.indexOf(id);
   if (bustedIndex === -1) return ctx.answerCbQuery('Игрок не выбыл — re-entry не нужен');
-  state.busted.splice(bustedIndex, 1); // возвращаем игрока за стол
-  state.rebuys[id]++;
-  state.log.push({ type: 'REBUY', id, bustedIndex, at: new Date().toISOString() });
-  setState(ownerId, state);
+  recordRebuy(ownerId, state, id);
   ctx.answerCbQuery();
   // showRichPanel, не editMessageText: сообщения с инлайн-кнопками не могут одновременно
   // нести постоянную клавиатуру — шлём новое сообщение, чтобы кнопки внизу не пропадали
@@ -2262,10 +2263,7 @@ bot.action(/^out2:(\d+):(none|\d+)$/, ctx => {
   const byId = byIdRaw === 'none' ? null : byIdRaw;
   if (state.busted.includes(bustedId)) return ctx.answerCbQuery('Этот игрок уже отмечен как выбывший');
 
-  state.busted.push(bustedId);
-  if (byId) state.knockouts[byId] = (state.knockouts[byId] || 0) + 1;
-  state.log.push({ type: 'BUST', id: bustedId, by: byId, at: new Date().toISOString() });
-  setState(ownerId, state);
+  recordBust(ownerId, state, bustedId, byId);
 
   const remaining = remainingPlayers(state).length;
   ctx.answerCbQuery();
@@ -2320,26 +2318,11 @@ bot.action(/^addplayer:(\d+)$/, ctx => {
   const player = getPlayerByTelegramId(Number(newId));
   if (!player) return ctx.answerCbQuery('Игрок не найден');
 
-  // стек новому игроку собирается из фактического остатка набора — точно так же, как докупка,
-  // а не как клон стартового стека (которого физически может уже не быть в целости)
-  const { stackResult } = state.structure;
-  const pool = poolAfterRebuysSoFar(state);
-  const attempt = pool ? computeTargetStack(pool, 1, stackResult.totalValue, 1) : { totalValue: 0 };
-  if (!pool || attempt.totalValue < stackResult.totalValue) {
+  const error = addTournamentPlayer(ownerId, state, player);
+  if (error) {
     ctx.answerCbQuery();
-    return showRichPanel(
-      ctx,
-      `<p>🚫 <b>Недостаточно фишек в наборе</b>, чтобы выдать новому игроку полноценный стартовый стек (${stackResult.totalValue} ${state.buyIn ? '₽' : 'фишек'}). Физически сейчас можно собрать максимум ${attempt.totalValue}.</p>` +
-        statusHtml(state),
-      gameRows(state)
-    );
+    return showRichPanel(ctx, '<p>🚫 ' + error + '</p>' + statusHtml(state), gameRows(state));
   }
-
-  state.players[newId] = player.display_name;
-  state.rebuys[newId] = 0;
-  state.knockouts[newId] = 0;
-  state.log.push({ type: 'JOIN', id: newId, at: new Date().toISOString() });
-  setState(ownerId, state);
   ctx.answerCbQuery('Добавлено');
 
   const msg = `<p>🆕 <b>${esc(player.display_name)}</b> присоединяется к турниру!</p>` + statusHtml(state);
@@ -2350,6 +2333,84 @@ bot.action(/^addplayer:(\d+)$/, ctx => {
 
 // кому можно передать: любой игрок этого стола (и ещё играющий, и выбывший), кроме самого хоста
 // и тех, у кого уже есть свой стол (у человека максимум один стол)
+function recordBust(ownerId, state, bustedId, byId) {
+  state.busted.push(bustedId);
+  if (byId) state.knockouts[byId] = (state.knockouts[byId] || 0) + 1;
+  state.log.push({ type: 'BUST', id: bustedId, by: byId, at: new Date().toISOString() });
+  setState(ownerId, state);
+}
+
+function addTournamentPlayer(ownerId, state, player) {
+  const newId = String(player.telegram_id);
+  // стек новому игроку собирается из фактического остатка набора — точно так же, как докупка,
+  // а не как клон стартового стека (которого физически может уже не быть в целости)
+  const { stackResult } = state.structure;
+  const pool = poolAfterRebuysSoFar(state);
+  const attempt = pool ? computeTargetStack(pool, 1, stackResult.totalValue, 1) : { totalValue: 0 };
+  if (!pool || attempt.totalValue < stackResult.totalValue) {
+    return 'Недостаточно фишек для стартового стека';
+  }
+  state.players[newId] = player.display_name;
+  state.rebuys[newId] = 0;
+  state.knockouts[newId] = 0;
+  state.log.push({ type: 'JOIN', id: newId, at: new Date().toISOString() });
+  setState(ownerId, state);
+}
+
+function recordRebuy(ownerId, state, id) {
+  const bustedIndex = state.busted.indexOf(id);
+  state.busted.splice(bustedIndex, 1); // возвращаем игрока за стол
+  state.rebuys[id]++;
+  state.log.push({ type: 'REBUY', id, bustedIndex, at: new Date().toISOString() });
+  setState(ownerId, state);
+}
+
+async function boardControl({ ownerId, state }, user, request) {
+  const ctx = { from: user, chat: { id: user.id }, telegram: bot.telegram };
+  if (user.id !== ownerId && !isAdmin(ctx)) return null;
+  const active = remainingPlayers(state);
+  const available = canAddPlayer(state) ? getAvailablePlayers() : [];
+  const eligible = canRebuyNow(state)
+    ? state.busted.filter(id => state.rebuys[id] < maxRebuysConfigured(state)) : [];
+  const last = state.log.at(-1);
+  const revision = JSON.stringify([state.log.length, last, isTimerPaused(state), ownerId]);
+  const players = ids => ids.map(id => ({ id, name: state.players[id] }));
+  const { action, id, by } = request;
+  if (action === 'options') return {
+    revision, active: players(active), eligible: players(eligible),
+    available: available.map(p => ({ id: String(p.telegram_id), name: p.display_name })),
+    paused: isTimerPaused(state), timer: Boolean(state.timer && hasNextLevel(state)),
+    last: last && [({ BUST: 'Вылет', JOIN: 'Вход', REBUY: 'Ре-энтри', LEVEL: 'Смена уровня' })[last.type],
+      state.players[last.id]].filter(Boolean).join(' · ')
+  };
+  const stale = { error: 'Состояние изменилось. Выберите действие заново.' };
+  if (revision !== request.revision) return stale;
+  if (action === 'pause' && state.timer && hasNextLevel(state)) {
+    changePause(ownerId, state, !isTimerPaused(state));
+  } else if (isTimerPaused(state)) {
+    return stale;
+  } else if (action === 'undo' && last) {
+    cancelLastEvent(ownerId, state);
+    refreshTimerMessage(ownerId, { force: true });
+  } else if (action === 'bust' && active.includes(id) && active.length > 1 &&
+      (by === null || (active.includes(by) && by !== id))) {
+    recordBust(ownerId, state, id, by);
+    if (active.length === 2) {
+      await finalizeGame(ctx, state, ownerId);
+      return { finished: true };
+    }
+  } else if (action === 'rebuy' && eligible.includes(id)) {
+    recordRebuy(ownerId, state, id);
+  } else if (action === 'join') {
+    const player = available.find(p => String(p.telegram_id) === id);
+    if (!player) return stale;
+    const error = addTournamentPlayer(ownerId, state, player);
+    if (error) return { error };
+  } else return stale;
+  return { ok: true };
+}
+
+// --- передача хоста ---
 function hostCandidates(ownerId, state) {
   return Object.keys(state.players).filter(id => String(id) !== String(ownerId) && !getState(Number(id)));
 }
@@ -3403,6 +3464,7 @@ setInterval(() => {
     gameEvents,
     getActiveGames,
     toView: scoreboardView,
+    control: boardControl,
     botUsername: BOT_USERNAME,
     botToken: BOT_TOKEN,
     recapRoot: recap.out
