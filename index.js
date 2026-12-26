@@ -1509,6 +1509,7 @@ async function createGame(ctx, pending) {
   const state = {
     gameId: crypto.randomUUID(),
     boardKey: newBoardKey(),
+    hostKey: newBoardKey(),
     gameNo: nextGameNoAvoidingActive(),
     date: new Date().toISOString(),
     adminChatId: ctx.chat.id,
@@ -1894,15 +1895,17 @@ function boardUrl(state) {
 // разработке) — тогда закреп живёт без кнопки, а не пропадает целиком
 let boardButtonRejected = false;
 
-function timerExtra(state) {
-  const url = boardUrl(state);
+function timerExtra(state, chatId) {
+  const base = boardUrl(state);
+  const url = base && state.hostKey && Number(chatId) > 0 && String(chatId) === String(state.adminChatId)
+    ? base + '#host=' + state.hostKey : base;
   if (!url || boardButtonRejected) return {};
   return { reply_markup: { inline_keyboard: [[{ text: '📺 Табло', url }]] } };
 }
 
-async function withBoardButtonFallback(send, state) {
+async function withBoardButtonFallback(send, state, chatId) {
   try {
-    return await send(timerExtra(state));
+    return await send(timerExtra(state, chatId));
   } catch (err) {
     if (boardButtonRejected || !/url|button/i.test(err.message) || !boardUrl(state)) throw err;
     boardButtonRejected = true;
@@ -1945,14 +1948,14 @@ const timerShown = new Map(); // chatId (string) -> { messageId, text, key, at }
 
 // уровень и пауза — то, что должно обновиться сразу, а не через 15 сек
 function timerRenderKey(state) {
-  return `${state.blindLevel || 0}|${isTimerPaused(state) ? 'p' : 'r'}`;
+  return `${state.hostKey}|${state.blindLevel || 0}|${isTimerPaused(state) ? 'p' : 'r'}`;
 }
 
 function shouldSkipTimerEdit(chatId, messageId, text, key, force) {
   if (chatCooldownLeftMs(chatId)) return true;
   // закрепа ещё нет (старт игры) — отправляем сразу, чтобы он оказался выше панели. Пропущенное из-за
   // действия пользователя обновление догонит следующий тик: уровень/пауза поменяли key
-  if (messageId && Date.now() - (lastUserActionAt.get(String(chatId)) || 0) < USER_PRIORITY_MS) return true;
+  if (!force && messageId && Date.now() - (lastUserActionAt.get(String(chatId)) || 0) < USER_PRIORITY_MS) return true;
   const shown = timerShown.get(String(chatId));
   if (!shown || !messageId || shown.messageId !== messageId) return false;
   if (shown.text === text) return true; // текст не изменился — не редактируем
@@ -1967,7 +1970,7 @@ async function refreshTimerIn(chatId, messageId, text, state, force = false) {
   const remember = id => timerShown.set(String(chatId), { messageId: id, text, key, at: Date.now() });
   if (messageId) {
     try {
-      await withBoardButtonFallback(extra => bot.telegram.editMessageText(chatId, messageId, undefined, text, extra), state);
+      await withBoardButtonFallback(extra => bot.telegram.editMessageText(chatId, messageId, undefined, text, extra), state, chatId);
       remember(messageId);
       return messageId;
     } catch (err) {
@@ -1981,7 +1984,7 @@ async function refreshTimerIn(chatId, messageId, text, state, force = false) {
   }
   const sent = await withBoardButtonFallback(
     extra => bot.telegram.sendMessage(chatId, text, { disable_notification: true, ...extra }),
-    state
+    state, chatId
   );
   remember(sent.message_id);
   await bot.telegram.pinChatMessage(chatId, sent.message_id, { disable_notification: true }).catch(err => {
@@ -1994,8 +1997,9 @@ async function doRefreshTimerMessage(ownerId, force = false) {
   const state = getState(ownerId);
   if (!state || !state.timer) return;
   // столы, начатые до появления табло, получают ключ при первом обновлении закрепа
-  if (!state.boardKey) {
-    state.boardKey = newBoardKey();
+  if (!state.boardKey || !state.hostKey) {
+    state.boardKey ||= newBoardKey();
+    state.hostKey ||= newBoardKey();
     setState(ownerId, state);
   }
   const text = timerText(state);
@@ -2365,9 +2369,8 @@ function recordRebuy(ownerId, state, id) {
   setState(ownerId, state);
 }
 
-async function boardControl({ ownerId, state }, user, request) {
-  const ctx = { from: user, chat: { id: user.id }, telegram: bot.telegram };
-  if (user.id !== ownerId && !isAdmin(ctx)) return null;
+async function boardControl({ ownerId, state }, request) {
+  const ctx = { from: { id: ownerId }, chat: { id: ownerId }, telegram: bot.telegram };
   const active = remainingPlayers(state);
   const available = canAddPlayer(state) ? getAvailablePlayers() : [];
   const eligible = canRebuyNow(state)
@@ -2377,6 +2380,7 @@ async function boardControl({ ownerId, state }, user, request) {
   const players = ids => ids.map(id => ({ id, name: state.players[id] }));
   const { action, id, by } = request;
   if (action === 'options') return {
+    hostName: state.players[ownerId] || getPlayerByTelegramId(ownerId)?.display_name || 'Хост',
     revision, active: players(active), eligible: players(eligible),
     available: available.map(p => ({ id: String(p.telegram_id), name: p.display_name })),
     paused: isTimerPaused(state), timer: Boolean(state.timer && hasNextLevel(state)),
@@ -2472,6 +2476,12 @@ bot.action(/^host:ok:(\d+)$/, async ctx => {
   // закреп с таймером: у нового хоста он появится как у организатора, а прежний остаётся
   // зрителем — его закреп продолжает обновляться
   const prevChatId = String(state.adminChatId);
+  if (state.timer) {
+    state.timer.pins = timerPins(state);
+    delete state.timer.messageId;
+    if (state.timer.pins[toId] === 0) delete state.timer.pins[toId];
+  }
+  state.hostKey = newBoardKey();
   state.adminChatId = toId; // личный чат с ботом — это id пользователя
   if (state.timer) {
     state.timer.watchers = [...new Set([...(state.timer.watchers || []), prevChatId])].filter(id => id !== String(toId));
@@ -3465,8 +3475,8 @@ setInterval(() => {
     getActiveGames,
     toView: scoreboardView,
     control: boardControl,
-    botUsername: BOT_USERNAME,
     botToken: BOT_TOKEN,
+    botUsername: BOT_USERNAME,
     recapRoot: recap.out
   });
   sweepExpiredApprovals().catch(err => console.error('Initial approval sweep failed:', err.message));
