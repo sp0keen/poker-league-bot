@@ -751,6 +751,13 @@ const sections = [...boardNav.querySelectorAll('button')].map(button => ({
   button, panel: $(button.getAttribute('aria-controls'))
 }));
 let currentSection = sections[0];
+let selectedByTap = false;
+function followManualScroll() {
+  selectedByTap = false;
+}
+for (const event of ['touchmove', 'wheel', 'keydown', 'pointerdown', 'resize']) {
+  addEventListener(event, followManualScroll, { passive: true });
+}
 
 function highlightSection(section) {
   if (currentSection === section) return;
@@ -761,6 +768,7 @@ function highlightSection(section) {
 
 for (const section of sections) {
   section.button.addEventListener('click', () => {
+    selectedByTap = true;
     if (!$('chat-panel').hidden) toggleChat(false);
     if (section.panel.id === 'event-feed') $('events').scrollTop = 0;
     const behavior = REDUCED ? 'instant' : 'smooth';
@@ -777,6 +785,8 @@ for (const section of sections) {
 function syncBoardNav() {
   if (!boardNav.offsetHeight) return;
   boardNav.classList.toggle('is-stuck', boardNav.getBoundingClientRect().top <= 0);
+  // При плавной прокрутке промежуточные панели не должны перехватывать подсветку.
+  if (selectedByTap) return;
   const top = boardNav.getBoundingClientRect().bottom;
   if (scrollY + innerHeight >= document.documentElement.scrollHeight - 1) {
     // У конца страницы несколько кнопок могут приводить к одной позиции прокрутки.

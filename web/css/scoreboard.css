@@ -534,8 +534,10 @@ td { border-top: 1px solid var(--line); color: var(--text-2) }
   }
   .board-nav button {
     padding: 0;
+    grid-template-columns: minmax(0, 1fr);
+    text-align: center;
     align-content: center;
-    gap: 1px;
+    gap: 5px;
     background: transparent;
     border: 0;
     color: var(--dim);
@@ -549,9 +551,9 @@ td { border-top: 1px solid var(--line); color: var(--text-2) }
     background: transparent;
   }
   .board-nav button:hover { background: transparent }
-  .board-nav button:active { color: white; background: transparent }
+  .board-nav button:active { color: var(--blue); background: transparent }
   .board-nav .ico { width: 16px; height: 16px; color: inherit }
-  .board-nav svg { stroke-width: 1.45 }
+  .board-nav svg { display: block; width: 100%; height: 100%; stroke-width: 1.45 }
   .controls { flex: 1; justify-content: flex-end }
   .header { gap: .65rem .45rem; padding-bottom: .85rem }
   .brand { font-size: 1.22rem; gap: .45rem }
