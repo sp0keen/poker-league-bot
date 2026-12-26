@@ -750,8 +750,9 @@ for (const section of sections) {
   section.button.addEventListener('click', () => {
     if (!$('chat-panel').hidden) toggleChat(false);
     if (section.panel.id === 'event-feed') $('events').scrollTop = 0;
-    if (section === sections[0]) window.scrollTo(0, 0);
-    else section.panel.scrollIntoView({ block: 'start' });
+    const behavior = REDUCED ? 'instant' : 'smooth';
+    if (section === sections[0]) window.scrollTo({ top: 0, behavior });
+    else section.panel.scrollIntoView({ block: 'start', behavior });
     highlightSection(section);
     if (!REDUCED) section.panel.animate(
       [{ borderColor: 'var(--blue)', boxShadow: 'inset 0 0 0 1px var(--blue)' }, {}],
