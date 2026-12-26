@@ -734,6 +734,19 @@ updateFullscreenButton();
 
 /* Мобильная навигация. На больших экранах все секции уже видны рядом. */
 const boardNav = $('board-nav');
+// Контурные варианты только для мобильной навигации.
+const navIcons = {
+  users: lineIcon('<circle cx="9" cy="7" r="3.5"/><path d="M2 21v-2a7 5 0 0 1 14 0v2M16 4a3 3 0 0 1 0 6m2 4q4 1 4 5v2"/>'),
+  chips: lineIcon('<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14a8 3 0 0 0 16 0V5M4 10a8 3 0 0 0 16 0M4 15a8 3 0 0 0 16 0"/>'),
+  trophy: lineIcon('<path d="M6 3h12v5a6 6 0 0 1-12 0zM6 5H2q0 6 5 6m11-6h4q0 6-5 6M12 14v7M7 21h10"/>')
+};
+for (const icon of boardNav.querySelectorAll('[data-icon]')) {
+  const outline = navIcons[icon.dataset.icon];
+  if (outline) {
+    icon.innerHTML = outline;
+    icon.removeAttribute('data-icon');
+  }
+}
 const sections = [...boardNav.querySelectorAll('button')].map(button => ({
   button, panel: $(button.getAttribute('aria-controls'))
 }));
@@ -763,6 +776,7 @@ for (const section of sections) {
 
 function syncBoardNav() {
   if (!boardNav.offsetHeight) return;
+  boardNav.classList.toggle('is-stuck', boardNav.getBoundingClientRect().top <= 0);
   const top = boardNav.getBoundingClientRect().bottom;
   if (scrollY + innerHeight >= document.documentElement.scrollHeight - 1) {
     // У конца страницы несколько кнопок могут приводить к одной позиции прокрутки.

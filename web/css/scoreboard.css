@@ -522,9 +522,15 @@ td { border-top: 1px solid var(--line); color: var(--text-2) }
     grid-template-columns: repeat(6, minmax(0, 1fr));
     height: var(--nav-height);
     padding: 2px;
-    border-radius: 0;
-    background: var(--bg);
+    border-radius: 1rem;
+    background: transparent;
+    transition: background-color .22s ease, backdrop-filter .22s ease;
     box-shadow: none;
+  }
+  .board-nav.is-stuck {
+    background: color-mix(in srgb, var(--bg) 68%, transparent);
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
   }
   .board-nav button {
     padding: 0;
@@ -533,7 +539,7 @@ td { border-top: 1px solid var(--line); color: var(--text-2) }
     background: transparent;
     border: 0;
     color: var(--dim);
-    font-weight: 600;
+    font-weight: 500;
     font-size: clamp(10px, 2.65vw, 12px);
     line-height: 1.2;
     touch-action: manipulation;
@@ -545,6 +551,7 @@ td { border-top: 1px solid var(--line); color: var(--text-2) }
   .board-nav button:hover { background: transparent }
   .board-nav button:active { color: white; background: transparent }
   .board-nav .ico { width: 16px; height: 16px; color: inherit }
+  .board-nav svg { stroke-width: 1.45 }
   .controls { flex: 1; justify-content: flex-end }
   .header { gap: .65rem .45rem; padding-bottom: .85rem }
   .brand { font-size: 1.22rem; gap: .45rem }
