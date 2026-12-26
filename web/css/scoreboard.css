@@ -505,7 +505,7 @@ td { border-top: 1px solid var(--line); color: var(--text-2) }
   .stats .heading { font-size: .95rem }
 }
 @media (max-width: 700px) {
-  :root { --pad: 1.1rem; --gap: .8rem; --nav-height: 56px }
+  :root { --pad: 1.1rem; --gap: .8rem; --nav-height: 48px }
   .stage { display: flex; flex-direction: column }
   .left, .right { display: contents }
   .events { order: 1 }
@@ -521,7 +521,7 @@ td { border-top: 1px solid var(--line); color: var(--text-2) }
     display: grid;
     grid-template-columns: repeat(6, minmax(0, 1fr));
     height: var(--nav-height);
-    padding: 4px;
+    padding: 2px;
     border-radius: 1rem;
     background: var(--bg);
     box-shadow: inset 0 0 0 1px var(--line), 0 .4rem 1rem #0003;
@@ -529,12 +529,12 @@ td { border-top: 1px solid var(--line); color: var(--text-2) }
   .board-nav button {
     padding: 0;
     align-content: center;
-    gap: .22rem;
+    gap: 1px;
     background: transparent;
     border: 0;
     color: var(--dim);
     font-weight: 600;
-    font-size: clamp(10px, 3vw, 13px);
+    font-size: clamp(10px, 2.65vw, 12px);
     line-height: 1.2;
     touch-action: manipulation;
   }
@@ -543,18 +543,27 @@ td { border-top: 1px solid var(--line); color: var(--text-2) }
     background: color-mix(in srgb, var(--blue) 16%, var(--bg));
   }
   .board-nav button:active { color: white; background: var(--border) }
-  .board-nav .ico { width: 19px; height: 19px; color: inherit }
+  .board-nav .ico { width: 16px; height: 16px; color: inherit }
   .controls { flex: 1; justify-content: flex-end }
-  .header { gap: .6rem }
+  .header { gap: .65rem .45rem; padding-bottom: .85rem }
   .brand { font-size: 1.22rem; gap: .45rem }
   .logo { width: 2.35rem; height: 2.35rem; padding: .38rem }
   .viewers { margin-right: 0; font-size: 1rem; gap: .3rem }
-  .status { margin-left: auto; font-size: .9rem }
+  .status { margin-left: auto; font-size: .82rem; padding: .4em .65em; gap: .4em }
   .tournament { order: 0; width: auto; display: contents }
   h1 { order: 1; font-size: 1.15rem }
-  #subline { order: 3; width: 100%; font-size: .9rem; margin: 0 }
-  .status { order: 2 }
-  .controls { order: 0 }
+  #subline { order: 3; width: 100%; font-size: .82rem; margin: 0; line-height: 1.5; row-gap: .15rem }
+  #subline span::before { content: none }
+  #subline span:not(:first-child)::before { content: "•" }
+  .controls { order: 0; flex: none; gap: 6px }
+  .ladder-view {
+    overflow-x: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+    padding-bottom: .4rem;
+    scroll-snap-type: x proximity;
+  }
+  .step { scroll-snap-align: start }
   .stakes { padding: 1rem .7rem 1.15rem }
   .level-timer { padding: 2rem 1rem }
   #level-title { font-size: 1rem; white-space: nowrap }
@@ -582,13 +591,21 @@ td { border-top: 1px solid var(--line); color: var(--text-2) }
   .fund, .stats { min-height: 11rem }
 }
 @media (max-width: 480px) {
-  h1 { flex-basis: 48% }
+  h1 { flex-basis: 100% }
+  .header .controls #fullscreen { display: none }
   .ladder { --visible: 4 }
   .step .b { font-size: 3.35vw }
   table { font-size: 1rem }
   .next { font-size: .85rem }
 }
 @media (max-width: 374px) {
+  :root { --pad: .6rem }
+  .brand { white-space: nowrap }
+  .header .logo { width: 1.9rem; height: 1.9rem }
+  .status::before { display: none }
+  .controls button { width: 40px }
+  .status { font-size: .75rem; padding-inline: .45em }
+  .controls { gap: 4px }
   .brand { font-size: 1rem; gap: .3rem }
   .viewers { font-size: .9rem }
   .viewers .ico { width: 1rem }

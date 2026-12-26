@@ -325,12 +325,25 @@ function renderStatic(g, d, fresh) {
   ));
 }
 
+const mobileLadder = matchMedia('(max-width: 700px)');
 function positionLadder() {
   const ladder = $('ladder');
   const count = ladder.childElementCount;
   const visible = Math.min(count, Number(getComputedStyle(ladder).getPropertyValue('--visible')));
   const from = Math.max(0, Math.min(game.blindLevel - Math.floor((visible - 1) / 2), count - visible));
   ladder.style.setProperty('--count', visible);
+  const viewport = ladder.parentElement;
+  if (mobileLadder.matches) {
+    ladder.style.transform = 'none';
+    const position = [game.blindLevel, visible, count].join(':');
+    if (viewport.dataset.position !== position) {
+      viewport.dataset.position = position;
+      viewport.scrollLeft = from * viewport.clientWidth / visible;
+    }
+    return;
+  }
+  delete viewport.dataset.position;
+  viewport.scrollLeft = 0;
   ladder.style.transform = `translateX(${-from * 100 / visible}%)`;
 }
 
