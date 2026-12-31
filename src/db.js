@@ -56,6 +56,7 @@ db.exec(`
 
 // миграции для существующих БД (созданных до фич бай-инов / времени окончания)
 const gameCols = db.prepare('PRAGMA table_info(games)').all().map(c => c.name);
+if (!gameCols.includes('hands_json')) db.exec('ALTER TABLE games ADD COLUMN hands_json TEXT');
 if (!gameCols.includes('buy_in')) {
   db.exec('ALTER TABLE games ADD COLUMN buy_in INTEGER NOT NULL DEFAULT 0');
 }
@@ -77,6 +78,7 @@ if (!gameCols.includes('points_multiplier')) {
 }
 
 const resultCols = db.prepare('PRAGMA table_info(results)').all().map(c => c.name);
+if (!resultCols.includes('hand_stats')) db.exec('ALTER TABLE results ADD COLUMN hand_stats TEXT');
 if (!resultCols.includes('rank_before')) {
   // место в общем рейтинге непосредственно до и сразу после этой игры — застывший снимок на
   // момент сохранения, чтобы в протоколе показать, как турнир сдвинул позицию каждого игрока
@@ -109,11 +111,11 @@ function getPlayerByTelegramId(telegramId) {
 
 function saveGameResults(state, results, N) {
   const insertGame = db.prepare(
-    'INSERT INTO games (id, date, num_players, players, buy_in, ended_at, chip_stack, events_log, points_multiplier) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    'INSERT INTO games (id, date, num_players, players, buy_in, ended_at, chip_stack, events_log, points_multiplier, hands_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
   );
   const insertResult = db.prepare(`
-    INSERT INTO results (game_id, telegram_id, player_name, place, rebuys, knockouts, placement_points, total_points)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO results (game_id, telegram_id, player_name, place, rebuys, knockouts, placement_points, total_points, hand_stats)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
   const updatePlayer = db.prepare(`
     UPDATE players SET
@@ -143,10 +145,12 @@ function saveGameResults(state, results, N) {
       state.endedAt || new Date().toISOString(),
       state.chipStack || NOMINAL_CHIP_STACK,
       JSON.stringify(state.log || []),
-      pointsMultiplier(state.structure && state.structure.schedule)
+      pointsMultiplier(state.structure && state.structure.schedule),
+      state.handHistory?.length ? JSON.stringify(state.handHistory) : null
     );
     results.forEach(r => {
-      insertResult.run(state.gameId, r.telegramId, r.name, r.place, r.rebuys, r.knockouts, r.placementPts, r.total);
+      insertResult.run(state.gameId, r.telegramId, r.name, r.place, r.rebuys, r.knockouts, r.placementPts, r.total,
+        state.handStats?.[r.telegramId] ? JSON.stringify(state.handStats[r.telegramId]) : null);
       updatePlayer.run({
         telegramId: r.telegramId,
         total: r.total,
@@ -766,7 +770,17 @@ function closeDatabase() {
   db.close();
 }
 
+// [dealt, VPIP, PFR, 3-bets, 3-bet opportunities, flop C-bets, flop opportunities].
+function getHandStats(id) {
+  const sums = Array(7).fill(0);
+  for (const { hand_stats } of db.prepare('SELECT hand_stats FROM results WHERE telegram_id=? AND hand_stats IS NOT NULL').iterate(id)) {
+    JSON.parse(hand_stats).forEach((value, i) => { sums[i] += value; });
+  }
+  return sums;
+}
+
 module.exports = {
+  getHandStats,
   db,
   registerPlayer,
   getAllPlayers,

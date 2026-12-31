@@ -1,4 +1,5 @@
 const http = require('http');
+const hands = require('./handTable');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -18,6 +19,7 @@ const { WEB_ROOT } = require('./paths');
 const PAGE_FILE = path.join(WEB_ROOT, 'boards', 'scoreboard.html');
 // Only known, non-sensitive public files are served; never expose the project directory.
 const PUBLIC_ASSETS = new Map([
+  ['css/handBoard.css', 'text/css; charset=utf-8'],
   ['css/scoreboard.css', 'text/css; charset=utf-8'],
   ['css/scoreboard-winter.css', 'text/css; charset=utf-8'],
   ['js/scoreboard-theme.js', 'text/javascript; charset=utf-8'],
@@ -34,6 +36,8 @@ const PUBLIC_ASSETS = new Map([
   ['audio/win.mp3', 'audio/mpeg'],
   ['audio/sound-on.mp3', 'audio/mpeg'],
   ['audio/sound-off.mp3', 'audio/mpeg'],
+  ['img/host-felt.jpg', 'image/jpeg'],
+  ['img/host-card.jpg', 'image/jpeg'],
   ['img/winter-preview.png', 'image/png'],
   ['img/winter-garland.svg', 'image/svg+xml'],
   ['img/winter-poker.svg', 'image/svg+xml'],
@@ -51,11 +55,47 @@ const HEARTBEAT_MS = 25000; // комментарий в поток, чтобы 
 const DEBOUNCE_MS = 150; // несколько setState подряд (действие + обновление закрепа) — одна рассылка
 const FINISHED_TTL_MS = 12 * 60 * 60 * 1000; // сколько показываем итог после конца турнира
 
-function startScoreboardServer({ port, host, gameEvents, getActiveGames, toView, botUsername, botToken, recapRoot, control }) {
+// Telegram Mini App initData (not the older Login Widget payload). Never trust
+// initDataUnsafe, and do not accept duplicate fields or stale launch signatures.
+function miniAppUser(raw, botToken, now = Date.now()) {
+  if (!raw || typeof raw !== 'string' || raw.length > 12000 || !botToken) return null;
+  try {
+    const params = new URLSearchParams(raw);
+    if (new Set(params.keys()).size !== [...params.keys()].length) return null;
+    const hash = params.get('hash') || '';
+    if (!/^[a-f0-9]{64}$/.test(hash)) return null;
+    params.delete('hash');
+    const check = [...params.entries()].sort(([a],[b])=>a<b?-1:a>b?1:0).map(([k,v])=>`${k}=${v}`).join('\n');
+    const secret=crypto.createHmac('sha256','WebAppData').update(botToken).digest();
+    const expected=crypto.createHmac('sha256',secret).update(check).digest();
+    if (!crypto.timingSafeEqual(Buffer.from(hash,'hex'),expected)) return null;
+    const age=now/1000-Number(params.get('auth_date'));
+    if (!Number.isFinite(age) || age < -60 || age > 86400) return null;
+    const user=JSON.parse(params.get('user'));
+    return Number.isSafeInteger(user?.id) && user.id>0 ? user : null;
+  } catch { return null; }
+}
+
+function safeHostKey(expected, supplied) {
+  if (typeof expected !== 'string' || typeof supplied !== 'string' || !expected) return false;
+  const a = Buffer.from(expected), b = Buffer.from(supplied);
+  return a.length === b.length && crypto.timingSafeEqual(a,b);
+}
+
+function startScoreboardServer({ port, host, gameEvents, getActiveGames, toView, botUsername, botToken, recapRoot, control, setState, onHandFinished, onTimerChanged, getAvailablePlayers, ensurePlayerStack, getReentryPolicy, getTournamentView, authorizeHost, onTransferHost, onFinalize, onAbort }) {
   const clients = new Map(); // boardKey -> Set<res>
   const finished = new Map(); // boardKey -> { view, at } — столы, которые уже закрыты
   const pendingSend = new Map(); // boardKey -> timeout
   const chatHistory = new Map(); // boardKey -> последние сообщения в памяти процесса
+
+  function resolveHost(entry, token, init) {
+    const {state,ownerId}=entry;
+    let actor=null;
+    if (init) actor=miniAppUser(init,botToken);
+    else if (hands.authorized(state,token)) actor={id:Number(state.hostActorId || ownerId)};
+    else if (safeHostKey(state.hostKey,token)) actor={id:Number(ownerId)};
+    return actor && (authorizeHost ? authorizeHost(actor.id,ownerId) : actor.id===Number(ownerId)) ? actor : null;
+  }
 
   function findActive(key) {
     for (const { ownerId, state } of getActiveGames()) {
@@ -92,13 +132,13 @@ function startScoreboardServer({ port, host, gameEvents, getActiveGames, toView,
     for (const res of set) sendEvent(res, 'chat', message);
   }
 
-  function readBody(req) {
+  function readBody(req, max = 5000) {
     return new Promise((resolve, reject) => {
       let body = '';
       req.setEncoding('utf8');
       req.on('data', chunk => {
         body += chunk;
-        if (body.length > 5000) req.destroy(new Error('Request body too large'));
+        if (body.length > max) req.destroy(new Error('Request body too large'));
       });
       req.on('end', () => resolve(body));
       req.on('error', reject);
@@ -168,6 +208,68 @@ function startScoreboardServer({ port, host, gameEvents, getActiveGames, toView,
       });
       return;
     }
+    // The host key is in the fragment of the private link and sent only as an HTTP header.
+    const hostMatch = url.pathname.match(/^\/t\/([A-Za-z0-9_-]{6,64})\/host\/?$/);
+    if (hostMatch && setState) {
+      const headers = { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex', 'Referrer-Policy': 'no-referrer' };
+      if (req.method === 'GET') {
+        return Promise.all([
+          fs.promises.readFile(path.join(WEB_ROOT, 'boards', 'host.html'), 'utf8'),
+          fs.promises.readFile(path.join(__dirname, 'handEngine.js'), 'utf8')
+        ])
+          .then(([html, engine]) => {
+            res.writeHead(200, { ...headers, 'Content-Type': 'text/html; charset=utf-8' });
+            res.end(html.replace('/* HAND_ENGINE */', () => engine));
+          }).catch(() => res.writeHead(500).end());
+      }
+      const reply = (code, data) => res.writeHead(code, { ...headers, 'Content-Type': 'application/json' }).end(JSON.stringify(data));
+      if (req.method !== 'POST') return reply(405, {});
+      return readBody(req, 65536).then(async raw => {
+        // Read after await, so the timer, a transfer or another tab cannot be overwritten.
+        const entry = findActive(hostMatch[1]);
+        if (!entry) return reply(403, {error:'Стол закрыт. Открой бота.'});
+        const { state, ownerId } = entry;
+        const input = JSON.parse(raw);
+        const actor=resolveHost(entry,req.headers['x-host-key'],req.headers['x-telegram-init-data']);
+        if (!actor) return reply(403,{error:'Нет доступа к пульту. Запроси /host в боте.'});
+        const context = {getAvailablePlayers, ensurePlayerStack, getReentryPolicy,
+          getTournamentView: getTournamentView ? s=>getTournamentView(s,ownerId,actor.id) : undefined};
+        const view = () => hands.hostView(state, !state.tracker?.hand && getAvailablePlayers ? getAvailablePlayers() : [], context);
+        if (input.type === 'read') return reply(200, view());
+        if (input.revision !== hands.revision(state)) {
+          const sameHand = ['moves','advance'].includes(input.type) && state.tracker?.hand &&
+            input.movesRevision === hands.movesRevision(state);
+          if (!sameHand) return reply(409, { error: 'Стол изменился. Обнови пульт.' });
+        }
+        // These close or move the table, so never write the old owner back via setState.
+        if (['transfer-host','finalize-game','abort-game'].includes(input.type)) {
+          const handler={ 'transfer-host':onTransferHost,'finalize-game':onFinalize,'abort-game':onAbort }[input.type];
+          if (!handler) return reply(400,{error:'Действие недоступно'});
+          try {
+            if (input.type !== 'transfer-host' && input.confirm !== true) throw Error('Подтверди завершение');
+            if (input.type === 'finalize-game' && (state.tracker?.hand || Object.keys(state.players).length-state.busted.length!==1)) throw Error('Сначала закончи турнир и последнюю раздачу');
+            const result=await handler(ownerId,state,actor,input);
+            return reply(200,{terminal:true,...result});
+          } catch(e) { return reply(400,{error:e.message}); }
+        }
+        let busts;
+        try {
+          busts = hands.update(state, input, context);
+        } catch (e) {
+          return reply(400, { error: e.message });
+        }
+        setState(ownerId, state);
+        reply(200, view());
+        if (['pause', 'resume', 'level', 'undo-level', 'undo-event'].includes(input.type) && onTimerChanged) {
+          Promise.resolve().then(() => onTimerChanged(ownerId, state))
+            .catch(e => console.error('Timer notification failed:', e.message));
+        }
+        if (busts && onHandFinished) {
+          Promise.resolve().then(() => onHandFinished(ownerId, state))
+            .catch(e => console.error('Hand notification failed:', e.message));
+        }
+      }).catch(() => { if (!res.headersSent) reply(400, { error: 'Не удалось сохранить действие' }); });
+    }
     const m = url.pathname.match(/^\/t\/([A-Za-z0-9_-]{6,64})(\/state|\/stream|\/chat|\/auth|\/control)?\/?$/);
     const baseHeaders = { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' };
     if (!m || (['/chat', '/auth', '/control'].includes(m[2]) ? req.method !== 'POST' : req.method !== 'GET')) {
@@ -181,7 +283,7 @@ function startScoreboardServer({ port, host, gameEvents, getActiveGames, toView,
         res.writeHead(status, { ...baseHeaders, 'Content-Type': 'application/json; charset=utf-8' });
         res.end(JSON.stringify(data));
       };
-      if (!req.headers['x-board-host'] || !control) return respond(401, {});
+      if ((!req.headers['x-board-host'] && !req.headers['x-telegram-init-data']) || !control) return respond(401, {});
       if (req.headers['content-type'] !== 'application/json' || req.headers['sec-fetch-site'] === 'cross-site') {
         return respond(403, {});
       }
@@ -189,11 +291,8 @@ function startScoreboardServer({ port, host, gameEvents, getActiveGames, toView,
         const input = JSON.parse(raw);
         const table = findActive(key);
         if (!table) return respond(404, {});
-        const secret = Buffer.from(table.state.hostKey || '');
-        const provided = Buffer.from(req.headers['x-board-host']);
-        if (secret.length !== provided.length || !crypto.timingSafeEqual(secret, provided)) {
-          return respond(403, {});
-        }
+        if (!resolveHost(table,req.headers['x-board-host'],req.headers['x-telegram-init-data'])) return respond(403,{});
+        if (input?.action !== 'options') return respond(405,{error:'Открой пульт хоста для управления турниром.'});
         const result = await control(table, input);
         if (!result) return respond(403, {});
         respond(result.error ? 409 : 200, result);
@@ -233,9 +332,18 @@ function startScoreboardServer({ port, host, gameEvents, getActiveGames, toView,
     }
 
     if (sub === '/auth') {
-      readBody(req).then(raw => {
+      readBody(req,16000).then(raw => {
         let input;
         try { input = JSON.parse(raw || '{}'); } catch (err) { input = null; }
+        if (input?.initData) {
+          const user=miniAppUser(input.initData,botToken);
+          if (!user) {
+            res.writeHead(401,{...baseHeaders,'Content-Type':'application/json; charset=utf-8'});
+            return res.end(JSON.stringify({error:'Telegram authorization failed'}));
+          }
+          res.writeHead(200,{...baseHeaders,'Content-Type':'application/json; charset=utf-8'});
+          return res.end(JSON.stringify({name:[user.first_name,user.last_name].filter(Boolean).join(' ')||user.username||'Зритель'}));
+        }
         const user = input && input.user;
         const hash = String(input && input.hash || '');
         const check = user && Object.entries(user).sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => `${k}=${v}`).join('\n');
@@ -301,4 +409,4 @@ function startScoreboardServer({ port, host, gameEvents, getActiveGames, toView,
   return server;
 }
 
-module.exports = { startScoreboardServer };
+module.exports = { miniAppUser, startScoreboardServer };

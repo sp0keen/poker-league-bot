@@ -35,11 +35,13 @@ test('server keeps tournament URLs, serves allowlisted assets and preserves lega
     const html = await page.text();
     assert.ok(html.includes('content="test_scoreboard_bot"'));
     assert.ok(html.includes('href="/t/assets/css/scoreboard.css"'));
+    assert.ok(html.includes('href="/t/assets/css/handBoard.css"'));
     assert.ok(html.includes('src="/t/assets/js/scoreboard-theme.js"'));
     assert.ok(html.includes('src="/t/assets/js/scoreboard.js"'));
   }
   const assets = {
     'css/scoreboard.css': 'text/css',
+    'css/handBoard.css': 'text/css',
     'css/scoreboard-winter.css': 'text/css',
     'js/scoreboard-theme.js': 'text/javascript',
     'js/scoreboard.js': 'text/javascript',
@@ -55,6 +57,8 @@ test('server keeps tournament URLs, serves allowlisted assets and preserves lega
     'audio/win.mp3': 'audio/mpeg',
     'audio/sound-on.mp3': 'audio/mpeg',
     'audio/sound-off.mp3': 'audio/mpeg',
+    'img/host-felt.jpg': 'image/jpeg',
+    'img/host-card.jpg': 'image/jpeg',
     'img/winter-preview.png': 'image/png',
     'img/winter-garland.svg': 'image/svg+xml',
     'img/winter-poker.svg': 'image/svg+xml',
