@@ -1,0 +1,47 @@
+/* Only active tables with the optional hand tracker use this layout. */
+#hand-bar {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: 44% 56%;
+  padding-block: .85rem;
+  background: #05132988;
+  border-block: 1px solid var(--line);
+  align-items: center;
+}
+#hand-bar > div { min-width: 0; padding-inline: .5rem }
+#hand-bar > div + div { border-left: 1px solid var(--line) }
+#hand-bar span { display: block; color: var(--text-2); overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+#h-pot { font-size: 1.65rem; color: var(--gold) }
+#h-action { font-size: 1.27rem; color: var(--green) }
+.has-hands.standings { padding-inline: .8rem }
+.has-hands table { font-size: 1rem }
+.has-hands th, .has-hands td { padding-inline: .1rem }
+.has-hands th:first-child { width: 6% }
+.has-hands th:nth-child(2) { width: 23% }
+.has-hands th:nth-child(3) { width: 12% }
+.has-hands th:nth-child(4), .has-hands th:nth-child(5) { width: 16% }
+.has-hands th:nth-child(6) { width: 13% }
+.has-hands tbody tr { cursor: pointer }
+.has-hands .actor .name { color: var(--green) }
+.has-hands .pin .name { box-shadow: inset 0 -2px var(--gold) }
+.has-hands .stack { font-weight: 650 }
+.has-hands .leader, .has-hands .bet { color: var(--gold) }
+@media (min-width: 1000px) and (orientation: landscape) {
+  .levelcard:has(#hand-bar:not([hidden])) .level-timer { padding-block: .7rem }
+}
+@media (max-width: 480px) {
+  #hand-bar span { font-size: .88rem }
+  #h-pot { font-size: 1.35rem }
+  #h-action { font-size: 1rem }
+  .has-hands.standings { padding-inline: .45rem }
+  .has-hands table { font-size: min(1rem, 3.5vw) }
+  .has-hands th { font-size: min(.92rem, 3.15vw) }
+}
+@media (min-width: 701px) and (max-width: 800px) {
+  .has-hands th { font-size: .82rem }
+  .has-hands table { font-size: .9rem }
+}
+@media (max-width: 374px) {
+  #hand-name { white-space: normal }
+  #h-action { font-size: .92rem }
+}

@@ -205,6 +205,33 @@ function renderResults(g, d, unit) {
     `<strong>${fmt(r.prize)} ${unit}</strong></div>`).join('');
 }
 
+let pinnedPlayer = null;
+$('standings').addEventListener('click', event => {
+  const id = event.target.closest('tr')?.dataset.key;
+  if (!id || !game?.hand || game.status !== 'live') return;
+  pinnedPlayer = pinnedPlayer === id ? null : id;
+  renderHand(game);
+});
+
+function renderHand(g) {
+  const h = g.status === 'live' ? g.hand : null;
+  $('players').classList.toggle('has-hands', !!h);
+  $('hand-bar').hidden = $('stack-col').hidden = $('bet-col').hidden = !h;
+  if (!h || !Object.hasOwn(g.players, pinnedPlayer)) pinnedPlayer = null;
+  if (!h) return;
+  const id = pinnedPlayer || h.actor;
+  const phase = h.stage === 'between' ? ({reentry:'Re-entry',seating:'Рассадка',finished:'Итоги'}[h.breakReason]||'Между раздачами') : h.stage === 'done' ? 'Итог' : h.stage === 'show' ? 'Вскрытие'
+    : ['Префлоп', 'Флоп', 'Тёрн', 'Ривер'][h.street];
+  $('hand-name').textContent = '№' + h.n + ' · ' + phase + (h.ante ? ' · Анте ' + fmt(h.ante) : '');
+  $('h-pot').textContent = 'Банк ' + fmt(h.pot);
+  $('h-actor').textContent = id ? g.players[id] : 'Раздача';
+  $('h-action').textContent = id ? 'Стек ' + fmt(h.stack[id]) + ' · Ставка ' + fmt(h.put[id] || 0) : phase;
+  for (const tr of $('standings').rows) {
+    tr.classList.toggle('actor', tr.dataset.key === h.actor);
+    tr.classList.toggle('pin', tr.dataset.key === pinnedPlayer);
+  }
+}
+
 function renderStatic(g, d, fresh) {
   const lv = g.levels, cur = Math.min(g.blindLevel, lv.length - 1), unit = g.buyIn ? '₽' : 'фишек';
   const hasAnte = lv.some(l => l.ante);
@@ -234,6 +261,9 @@ function renderStatic(g, d, fresh) {
   $('avg-bb').textContent = d.finished || !depth ? '' : `${fmt(Math.round(depth * 10) / 10)} BB`;
   swap($('s-total'), fmt(d.totalChips), { delay: 120 });
 
+  const h = g.status === 'live' ? g.hand : null;
+  const stacks = h ? Object.values(h.stack).sort((a, b) => b - a) : [];
+  const topStack = stacks[0] > stacks[1] ? stacks[0] : null;
   const tbody = $('standings');
   const rowsBefore = positions(tbody);
   const rowSig = r => [r.points, r.place, r.rebuys, r.ko, r.live].join('|');
@@ -243,9 +273,13 @@ function renderStatic(g, d, fresh) {
     const pts = signedPoints(r.points);
     const ptsCls = r.points > 0 ? 'pos' : r.points < 0 ? 'neg' : '';
     return `<tr class="${cls}" data-key="${esc(r.id)}"><td class="place">${r.live ? '<span class="live" role="img" aria-label="В игре"></span>' : r.place}</td>` +
-      `<td class="name" title="${esc(g.players[r.id])}">${esc(g.players[r.id])}</td><td class="r pts ${ptsCls}">${pts}</td>` +
-      `<td class="r">${r.prize ? fmt(r.prize) : '—'}</td><td class="c">${r.rebuys}</td><td class="c">${r.ko}</td></tr>`;
+      `<td class="name" title="${esc(g.players[r.id])}">${esc(g.players[r.id])}${h?.waiting?.includes(r.id)?' <small title="Ожидает большой блайнд">Ждёт ББ</small>':''}</td><td class="r pts ${ptsCls}">${pts}</td>` +
+      `<td class="r">${r.prize ? fmt(r.prize) : '—'}</td>` +
+      (h ? `<td class="stack${h.stack[r.id] === topStack ? ' leader' : ''}">${fmt(h.stack[r.id])}</td>` +
+        `<td class="bet">${h.put[r.id] ? fmt(h.put[r.id]) : '—'}</td>` : '') +
+      `<td class="c">${r.rebuys}</td><td class="c">${r.ko}</td></tr>`;
   }).join('');
+  renderHand(g);
   tbody.closest('table').style.setProperty('--players', d.rows.length);
   flip(tbody, rowsBefore, tr => tr.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 600, easing: EASE }));
   if (animate && !REDUCED) {
@@ -617,11 +651,11 @@ function renderTimers() {
     $('late-t').textContent = g.endedAt ? clock(g.endedAt) : '—';
   } else if (cur > g.lastRebuyLevel) {
     late.classList.add('closed');
-    $('late-cap').textContent = 'Поздняя регистрация';
+    $('late-cap').textContent = 'До закрытия RE';
     $('late-t').textContent = 'Закрыта';
   } else {
     late.classList.remove('closed');
-    $('late-cap').textContent = 'Поздняя регистрация';
+    $('late-cap').textContent = 'До закрытия RE';
     const after = lv.slice(cur + 1, g.lastRebuyLevel + 1).reduce((s, l) => s + l.minutes * MIN, 0);
     $('late-t').textContent = t ? hhmmss(left + after) : '—';
   }
@@ -814,135 +848,42 @@ function setStatus(label, pending = false) {
   $('pause-offline').hidden = !disconnected;
 }
 
-const actions = $('actions');
-const actionDialog = $('action-dialog');
-const actionChoices = $('action-choices');
-const mobileActions = matchMedia('(max-width: 700px)');
-const actionIcons = {
-  pause: lineIcon('<path d="M8 5v14M16 5v14"/>'),
-  resume: lineIcon('<path d="M6 4v16l14-8z"/>'),
-  bust: lineIcon('<circle cx="12" cy="12" r="8"/><path d="M12 1v6m0 10v6M1 12h6m10 0h6"/>'),
-  rebuy: lineIcon('<path d="M20 10a8 8 0 0 0-14-4L3 9m0-5v5h5M4 14a8 8 0 0 0 14 4l3-3m0 5v-5h-5"/>'),
-  undo: lineIcon('<path d="M9 5l-6 6 6 6M3 11h11a7 7 0 0 1 7 7"/>'),
-  join: lineIcon('<circle cx="8" cy="7" r="4"/><path d="M1 21a7 7 0 0 1 14 0M19 7v8m-4-4h8"/>')
-};
+const hostEntry = $('host-entry');
 let hostKey = new URLSearchParams(location.hash.slice(1)).get('host');
-let controlOptions = null;
-let controlPending = false;
-let controlRevision = 0;
+let hostVerified = false, hostCheck = 0;
+const miniLaunch = new URLSearchParams(location.search).has('mini');
 
-function showChoices(title, choices = []) {
-  $('action-title').textContent = title;
-  actionChoices.replaceChildren();
-  for (const [label, select] of choices) {
-    const button = document.createElement('button');
-    button.textContent = label;
-    button.onclick = select;
-    actionChoices.append(button);
-  }
-  if (!actionDialog.open) actionDialog.showModal();
+function updateHostEntry() {
+  const available = !!LIVE_KEY && game?.status==='live' && hostVerified && !disconnected;
+  hostEntry.hidden = !available;
+  if (available) hostEntry.href='/t/'+LIVE_KEY+'/host'+
+    (miniLaunch && window.Telegram?.WebApp?.initData ? '?mini' : '#'+encodeURIComponent(hostKey));
 }
 
-async function sendControl(request) {
-  const response = await fetch(`/t/${LIVE_KEY}/control`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Board-Host': hostKey }, body: JSON.stringify(request)
-  });
-  const result = await response.json();
-
-  if (response.status === 403 && hostKey) {
-    hostKey = null;
-    history.replaceState(history.state, '', location.pathname + location.search);
-  }
-  if (response.status === 401 || response.status === 403 || response.status === 404) return null;
-  if (!response.ok) throw new Error(result.error || 'Не удалось выполнить действие');
-  return result;
-}
-
-function updateActions() {
-  const options = controlOptions;
-  actions.hidden = !mobileActions.matches || game?.status !== 'live' || !options;
-  if (actions.hidden) {
-    actionDialog.close();
+async function refreshHostEntry() {
+  const check=++hostCheck;
+  const init=miniLaunch ? window.Telegram?.WebApp?.initData : '';
+  if (!LIVE_KEY || (!hostKey&&!init) || game?.status!=='live') {
+    hostVerified=false;
+    updateHostEntry();
     return;
   }
-  const paused = game.timer?.pausedRemainingMs != null;
-  const enabled = {
-    pause: options.timer, bust: options.active?.length > 1, rebuy: options.eligible?.length,
-    undo: options.last, join: options.available?.length
-  };
-  for (const button of actions.children) {
-    const action = button.dataset.action;
-    const resume = action === 'pause' && paused;
-    button.innerHTML = actionIcons[resume ? 'resume' : action];
-    if (action === 'pause') button.setAttribute('aria-label', resume ? 'Продолжить' : 'Пауза');
-    button.title = button.getAttribute('aria-label');
-    button.disabled = controlPending || disconnected || !enabled[action] || (paused && !resume);
-  }
-}
-
-async function refreshActions() {
-  const revision = ++controlRevision;
-  if ((LIVE_KEY ? !hostKey : !mobileActions.matches) || game?.status !== 'live') {
-    controlOptions = null;
-    updateActions();
-    return;
-  }
-  const options = LIVE_KEY ? await sendControl({ action: 'options' }).catch(() => null) : {
-    timer: true,
-    active: Object.keys(game.players).filter(id => !game.busted.includes(id)).map(id => ({ id, name: game.players[id] })),
-    eligible: game.busted.map(id => ({ id, name: game.players[id] })),
-    available: [], last: game.log.at(-1)
-  };
-  if (revision !== controlRevision) return;
-  controlOptions = options;
-  if (LIVE_KEY) {
-    if (options) chatName = options.hostName;
-    else if (!chatName) chatName = 'Зритель';
-  }
-  updateActions();
-}
-
-async function runAction(action, revision, id, by) {
-  if (controlPending) return;
-  controlPending = true;
-  updateActions();
-  actionDialog.close();
   try {
-    const result = await sendControl({ action, id, by, revision });
-    if (!result) throw new Error('Доступ к управлению закрыт');
-  } catch (error) {
-    showChoices(error.message);
-  } finally {
-    controlPending = false;
-    refreshActions();
+    const headers={'Content-Type':'application/json',...(init?{'X-Telegram-Init-Data':init}:{'X-Board-Host':hostKey})};
+    const response=await fetch('/t/'+LIVE_KEY+'/control',{method:'POST',headers,body:JSON.stringify({action:'options'})});
+    if (check!==hostCheck)return;
+    hostVerified=response.ok;
+    if (response.status===403&&hostKey&&!init) {
+      hostKey=null;
+      history.replaceState(history.state,'',location.pathname+location.search);
+      if(!chatName)showLoginWidget();
+    }
+    if (hostVerified && !init) { const result=await response.json(); if(check===hostCheck)chatName=result.hostName||'Хост'; }
+  } catch {
+    if(check===hostCheck)hostVerified=false;
   }
+  if(check===hostCheck)updateHostEntry();
 }
-
-actions.addEventListener('click', event => {
-  const action = event.target.closest('button')?.dataset.action;
-  if (!action || !controlOptions) return;
-  if (!LIVE_KEY) {
-    if (action === 'pause') return dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyP' }));
-    if (!['bust', 'rebuy'].includes(action)) return showChoices('Управление доступно на живом турнире');
-  }
-  const options = controlOptions;
-  if (action === 'pause') return runAction(action, options.revision);
-  if (action === 'undo') return showChoices('Отменить последнее действие? ' + options.last,
-    [['Отменить действие', () => runAction(action, options.revision)]]);
-  const choose = player => {
-    if (!LIVE_KEY) return showChoices('Управление доступно на живом турнире');
-    if (action !== 'bust') return runAction(action, options.revision, player.id);
-    const choices = options.active.filter(p => p.id !== player.id)
-      .map(p => [p.name, () => runAction(action, options.revision, player.id, p.id)]);
-    choices.push(['Без knockout', () => runAction(action, options.revision, player.id, null)]);
-    showChoices('Кто выбил ' + player.name + '?', choices);
-  };
-  const list = { bust: options.active, rebuy: options.eligible, join: options.available }[action];
-  showChoices({ bust: 'Кто выбыл?', rebuy: 'Кто возвращается?', join: 'Кого добавить?' }[action],
-    list.map(p => [p.name, () => choose(p)]));
-});
-$('action-close').onclick = () => actionDialog.close();
-mobileActions.addEventListener('change', refreshActions);
 
 function receive(data) {
   if (disconnected) {
@@ -954,7 +895,7 @@ function receive(data) {
   if (data.serverNow) clockOffset = data.serverNow - Date.now();
   if (Number.isFinite(data.viewers)) $('viewer-count').textContent = data.viewers;
   render(data);
-  refreshActions();
+  refreshHostEntry();
 }
 
 /* ============ чат зрителей ============ */
@@ -974,18 +915,34 @@ function acceptTelegramAuth(user) {
     .catch(() => {});
 }
 window.onTelegramAuth = acceptTelegramAuth;
-function mountTelegramLogin(container) {
-  const widget = document.createElement('script');
-  widget.src = 'https://telegram.org/js/telegram-widget.js?22'; widget.async = true;
-  widget.dataset.telegramLogin = document.querySelector('meta[name="telegram-bot-username"]').content; widget.dataset.size = 'large';
-  widget.dataset.userpic = 'false'; widget.dataset.onauth = 'onTelegramAuth(user)';
-  container.appendChild(widget);
+function showLoginWidget() {
+  $('auth-gate').hidden=false;
+  $('stage').inert=true;
+  $('telegram-auth').textContent='';
+  const widget=document.createElement('script');
+  widget.src='https://telegram.org/js/telegram-widget.js?22';widget.async=true;
+  widget.dataset.telegramLogin=document.querySelector('meta[name="telegram-bot-username"]').content;widget.dataset.size='large';
+  widget.dataset.userpic='false';widget.dataset.onauth='onTelegramAuth(user)';
+  $('telegram-auth').appendChild(widget);
 }
-if (!chatName && LIVE_KEY && !hostKey) {
-  $('auth-gate').hidden = false;
-  $('stage').inert = true;
-  mountTelegramLogin($('telegram-auth'));
+async function authorizeMiniBoard() {
+  if(!LIVE_KEY)return;
+  const app=window.Telegram?.WebApp;
+  app?.ready();app?.expand();
+  if(!app?.initData){if(!chatName)showLoginWidget();else{$('auth-gate').hidden=true;if(game)render(game);}return;}
+  try {
+    const response=await fetch(`/t/${LIVE_KEY}/auth`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:app.initData})});
+    if(!response.ok)throw Error('Авторизация не прошла');
+    const data=await response.json();chatName=data.name||'Зритель';
+    try{localStorage.setItem('board-auth-name-v1',chatName);}catch{};
+    $('auth-gate').hidden=true;$('stage').inert=false;if(game)render(game);refreshHostEntry();
+  }catch{chatName='';showLoginWidget();}
 }
+if(LIVE_KEY&&new URLSearchParams(location.search).has('mini')){
+  $('auth-gate').hidden=false;$('stage').inert=true;$('telegram-auth').textContent='Вход через Telegram…';
+  const sdk=document.createElement('script');sdk.src='https://telegram.org/js/telegram-web-app.js';sdk.onload=authorizeMiniBoard;sdk.onerror=authorizeMiniBoard;document.head.append(sdk);
+}else if(!chatName&&LIVE_KEY&&!hostKey)showLoginWidget();
+
 
 function showChatMessage(message) {
   const toast = document.createElement('div');
@@ -1040,7 +997,7 @@ if (LIVE_KEY) {
   const src = new EventSource(`/t/${LIVE_KEY}/stream`);
   src.addEventListener('error', () => {
     disconnected = true;
-    updateActions();
+    updateHostEntry();
     setStatus('Нет связи', true);
   });
   src.addEventListener('state', e => receive(JSON.parse(e.data)));
@@ -1055,7 +1012,7 @@ if (LIVE_KEY) {
     }
   }
   render(demo);
-  refreshActions();
+  refreshHostEntry();
   // демо: → — следующий уровень, B — knockout, R — re-entry, P — пауза
   addEventListener('keydown', e => {
     if (e.target === $('chat-input') || game.status === 'finished') return;
@@ -1068,7 +1025,7 @@ if (LIVE_KEY) {
         g.timer.pausedRemainingMs = null;
       }
       render(g);
-      return refreshActions();
+      return refreshHostEntry();
     }
     if (g.timer.pausedRemainingMs != null) return;
     if (e.key === 'ArrowRight') return demoNextLevel(g);

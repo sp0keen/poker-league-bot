@@ -12,6 +12,7 @@ const {
   seasonYears,
   getRatingPage,
   getPlayerAdvancedStats,
+  getHandStats,
   getPlayerBestGame,
   prizeForPlace,
   NOMINAL_CHIP_STACK,
@@ -60,6 +61,8 @@ const {
   removePendingApproval,
   gameEvents
 } = require('./src/state');
+const hands = require('./src/handTable');
+const { createBoardControl } = require('./src/boardControl');
 const { startScoreboardServer } = require('./src/scoreboard');
 const { RECAP_BUTTON, menuHasRecap, recapReply } = require('./src/year-recap/links');
 const { prepareRecap } = require('./src/year-recap/production');
@@ -487,6 +490,7 @@ const BTN_NEWGAME = '🎮 Новая игра';
 const BTN_CHANNEL = '📢 Telegram-канал';
 const BTN_RULES = '📋 Правила';
 const BTN_REBUY = '💰 Re-entry';
+const BTN_HOST = '🕹 Пульт хоста';
 const BTN_OUT = '❌ Knockout';
 const BTN_NEXT_LEVEL = '▶️ Следующий уровень';
 const BTN_PAUSE = '⏸ Пауза';
@@ -549,13 +553,14 @@ function canAddPlayer(state) {
 function gameRows(state) {
   const topRow = [
     ...(hasNextLevel(state) ? [BTN_NEXT_LEVEL] : []),
-    BTN_OUT,
+    ...(state.tracker ? [] : [BTN_OUT]),
     ...(state && canRebuyNow(state) && hasRebuyCandidate(state) ? [BTN_REBUY] : [])
   ];
-  // пауза — только пока есть куда расти: на последнем уровне таймер ничего не отсчитывает
-  const timerRow = state && state.timer && hasNextLevel(state) ? [isTimerPaused(state) ? BTN_RESUME : BTN_PAUSE] : [];
+  // Пауза также блокирует действия пульта на последнем уровне.
+  const timerRow = state && state.timer ? [isTimerPaused(state) ? BTN_RESUME : BTN_PAUSE] : [];
   return [
-    topRow,
+    ...(topRow.length ? [topRow] : []),
+    ...(SCOREBOARD_URL ? [[BTN_HOST]] : []),
     [...timerRow, BTN_CANCEL],
     ...(canAddPlayer(state) ? [[BTN_ADD_PLAYER]] : []),
     [BTN_GAME_RULES, BTN_TRANSFER_HOST],
@@ -629,6 +634,7 @@ bot.hears(BTN_ACTIVE_GAMES, async ctx => {
       if (only.ownerId === ctx.from.id) return showRichPanel(ctx, statusHtml(only.state), gameRows(only.state));
       addTimerWatcher(only.ownerId, ctx.chat.id);
       return showRichPanelInline(ctx, statusHtml(only.state), [
+        ...boardButtons(only.state,ctx.chat.type==='private'),
         [{ text: '📋 Правила турнира', callback_data: `ag:rules:${only.ownerId}` }],
         [{ text: '⬅️ Главное меню', callback_data: 'hist:menu' }]
       ]);
@@ -683,6 +689,7 @@ bot.action(/^ag:view:(\d+)$/, ctx => {
   if (!state) return showPanel(ctx, 'Этот стол уже закрыт.', replyKb(menuRows(ctx)));
   addTimerWatcher(ownerId, ctx.chat.id);
   showRichPanelInline(ctx, statusHtml(state), [
+    ...boardButtons(state,ctx.chat.type==='private'),
     [{ text: '📋 Правила турнира', callback_data: `ag:rules:${ownerId}` }],
     [{ text: '⬅️ Главное меню', callback_data: 'hist:menu' }]
   ]);
@@ -1285,6 +1292,15 @@ function poolAfterRebuysSoFar(state) {
   return pool;
 }
 
+// The same physical chip reserve check is used by Telegram and the private host panel.
+function ensurePlayerStack(state) {
+  const { stackResult } = state.structure;
+  const pool = poolAfterRebuysSoFar(state);
+  const attempt = pool ? computeTargetStack(pool, 1, stackResult.totalValue, 1) : { totalValue: 0 };
+  if (!pool || attempt.totalValue < stackResult.totalValue) {
+    throw Error('Недостаточно фишек для стартового стека (' + stackResult.totalValue + '). Доступно: ' + attempt.totalValue);
+  }
+}
 // сколько ещё докупок реально доступно прямо сейчас, на текущем уровне блайндов.
 // null — для старых игр без сохранённого набора, где это физически не проверить
 function maxRebuyStacksNow(state) {
@@ -1329,9 +1345,18 @@ function maxRebuysConfigured(state) {
 }
 
 function canRebuyNow(state) {
+  if (reentryOffBySettings(state)) return false;
   const max = maxRebuyStacksNow(state);
   if (max === null) return state.rebuysAllowed !== false; // старые игры без сохранённого набора — доверяем прежнему статичному флагу
   return max > 0;
+}
+
+function getReentryPolicy(state) {
+  const available = canRebuyNow(state);
+  return { available, max: maxRebuysConfigured(state), reserve: maxRebuyStacksNow(state), reason: available ? null :
+    reentryOffBySettings(state) ? REENTRY_OFF_TEXT :
+    state.structure?.rebuyRule?.[state.blindLevel || 0] === REBUY_CLOSED
+      ? 'Re-entry закрыт — время на него вышло.' : NO_CHIPS_FOR_REENTRY_TEXT };
 }
 
 // один источник правды для расчёта структуры — использует и старт игры, и проверка
@@ -1750,6 +1775,7 @@ function statusHtml(state) {
   return (
     moneyLineHtml(state) +
     blindLevelLine(state) +
+    (state.tracker ? `<p>Пульт хоста · ${state.tracker.hand ? 'раздача №' + state.tracker.hand.n : 'между раздачами'}</p>` : '') +
     `<p>&nbsp;</p>` +
     playersBlock +
     (rebuysBlock ? `<p>&nbsp;</p>` + rebuysBlock : '') +
@@ -1774,13 +1800,7 @@ bot.hears(BTN_NEXT_LEVEL, ctx => {
   if (!hasNextLevel(state)) {
     return showRichPanel(ctx, `<p>Следующего уровня нет.</p>` + statusHtml(state), gameRows(state));
   }
-  const levels = state.structure.levels;
-  // сколько оставалось у уровня, который пропускаем, — чтобы отмена вернула именно его
-  const prevRemainingMs = state.timer ? timerRemainingMs(state) : null;
-  state.blindLevel = Math.min(levels.length - 1, (state.blindLevel || 0) + 1);
-  const lv = levels[state.blindLevel];
-  if (state.timer) setTimerRemaining(state, levelDurationMs(state, state.blindLevel));
-  state.log.push({ type: 'LEVEL', sb: lv.sb, bb: lv.bb, ante: lv.ante, prevRemainingMs, at: new Date().toISOString() });
+  const lv = hands.nextLevel(state);
   setState(ownerId, state);
   refreshTimerMessage(ownerId, { force: true });
   showRichPanel(ctx, `<p>▶️ <b>Новый уровень:</b> ${blindsLabel(lv)}</p>` + statusHtml(state), gameRows(state));
@@ -1796,7 +1816,7 @@ bot.hears(BTN_NEXT_LEVEL, ctx => {
 const TIMER_TICK_MS = 5000;
 
 function isTimerPaused(state) {
-  return Boolean(state.timer && state.timer.pausedRemainingMs != null);
+  return hands.isPaused(state);
 }
 
 function levelDurationMs(state, idx) {
@@ -1891,19 +1911,46 @@ function boardUrl(state) {
 // разработке) — тогда закреп живёт без кнопки, а не пропадает целиком
 let boardButtonRejected = false;
 
-function timerExtra(state, chatId) {
-  const base = boardUrl(state);
-  const url = base && state.hostKey && Number(chatId) > 0 && String(chatId) === String(state.adminChatId)
-    ? base + '#host=' + state.hostKey : base;
-  if (!url || boardButtonRejected) return {};
-  return { reply_markup: { inline_keyboard: [[{ text: '📺 Табло', url }]] } };
+// Never attach this link to the timer shared with spectators.
+function openHost(ctx) {
+  if (ctx.chat.type !== 'private') return ctx.reply('Открой пульт в личном чате с ботом.');
+  const ownerId = gameOwnerId(ctx);
+  const state = getState(ownerId);
+  if (!state) return ctx.reply('Сначала открой свой активный турнир.');
+  if (!SCOREBOARD_URL.startsWith('https://') || !state.structure?.levels?.length) {
+    return ctx.reply('Для пульта нужны HTTPS-адрес табло и структура турнира.');
+  }
+  state.boardKey ||= newBoardKey();
+  const token = hands.issueLink(state);
+  state.hostActorId = ctx.from.id;
+  setState(ownerId, state);
+  const url = `${boardUrl(state)}/host#${token}`;
+  return ctx.reply('Пульт турнира №' + state.gameNo + '. Ссылка даёт управление столом. Не пересылай её. Предыдущая ссылка отключена.',
+    { ...Markup.inlineKeyboard([[Markup.button.webApp('Открыть Mini App', `${boardUrl(state)}/host?mini`)], [Markup.button.url('Открыть в браузере', url)], [Markup.button.webApp('Табло игрока', `${boardUrl(state)}?mini`)]]), protect_content: true });
+}
+bot.command('host', openHost);
+bot.hears(BTN_HOST, openHost);
+
+function boardButtons(state, privateChat, includeMini = true) {
+  const url=boardUrl(state);
+  if(!url)return [];
+  return [[{text:'📺 Табло',url}, ...(privateChat&&includeMini&&url.startsWith('https://')?[{text:'Табло Mini App',web_app:{url:url+'?mini'}}]:[])]];
+}
+function timerExtra(state, chatId, includeMini = true) {
+  if(boardButtonRejected)return {};
+  const rows=boardButtons(state,Number(chatId)>0,includeMini);
+  if (state.hostKey && Number(chatId)>0 && String(chatId)===String(state.adminChatId) && rows.length) rows[0][0].url += '#host='+state.hostKey;
+  return rows.length?{reply_markup:{inline_keyboard:rows}}:{};
 }
 
 async function withBoardButtonFallback(send, state, chatId) {
   try {
-    return await send(timerExtra(state, chatId));
+    return await send(timerExtra(state,chatId));
   } catch (err) {
     if (boardButtonRejected || !/url|button/i.test(err.message) || !boardUrl(state)) throw err;
+    if(Number(chatId)>0) {
+      try{return await send(timerExtra(state,chatId,false));}catch(e){if(!/url|button/i.test(e.message))throw e;}
+    }
     boardButtonRejected = true;
     console.error(`Telegram rejected scoreboard button (${boardUrl(state)}): ${err.message}`);
     return send({});
@@ -1918,6 +1965,7 @@ function scoreboardView(state) {
   return {
     gameNo: state.gameNo,
     startedAt: state.date,
+    hand: hands.handView(state),
     endedAt: state.endedAt || null,
     buyIn: state.buyIn || 0,
     chipStack: state.chipStack || NOMINAL_CHIP_STACK,
@@ -1933,7 +1981,7 @@ function scoreboardView(state) {
     rebuys: state.rebuys,
     knockouts: state.knockouts,
     busted: state.busted,
-    log: state.log.map(({ type, id, by, sb, bb, ante, at }) => ({ type, id, by, sb, bb, ante, at }))
+    log: state.log.filter(e=>e.type!=='KO_EDIT').map(({ type, id, by, sb, bb, ante, at }) => ({ type, id, by, sb, bb, ante, at }))
   };
 }
 
@@ -1944,7 +1992,7 @@ const timerShown = new Map(); // chatId (string) -> { messageId, text, key, at }
 
 // уровень и пауза — то, что должно обновиться сразу, а не через 15 сек
 function timerRenderKey(state) {
-  return `${state.hostKey}|${state.blindLevel || 0}|${isTimerPaused(state) ? 'p' : 'r'}`;
+  return `${state.hostKey || ""}|${state.blindLevel || 0}|${isTimerPaused(state) ? 'p' : 'r'}`;
 }
 
 function shouldSkipTimerEdit(chatId, messageId, text, key, force) {
@@ -1954,7 +2002,7 @@ function shouldSkipTimerEdit(chatId, messageId, text, key, force) {
   if (!force && messageId && Date.now() - (lastUserActionAt.get(String(chatId)) || 0) < USER_PRIORITY_MS) return true;
   const shown = timerShown.get(String(chatId));
   if (!shown || !messageId || shown.messageId !== messageId) return false;
-  if (shown.text === text) return true; // текст не изменился — не редактируем
+  if (shown.text === text && shown.key === key) return true; // текст не изменился — не редактируем
   if (force || shown.key !== key) return false;
   return Date.now() - shown.at < TIMER_EDIT_MIN_INTERVAL_MS;
 }
@@ -2096,24 +2144,14 @@ setInterval(() => {
   timerTick().catch(err => console.error('Timer tick failed:', err.message));
 }, TIMER_TICK_MS).unref();
 
-function changePause(ownerId, state, paused) {
-  if (state.timer && paused !== isTimerPaused(state)) {
-    if (paused) {
-      state.timer.pausedRemainingMs = timerRemainingMs(state);
-    } else {
-      state.timer.levelEndsAt = Date.now() + state.timer.pausedRemainingMs;
-      state.timer.pausedRemainingMs = null;
-    }
-    setState(ownerId, state);
-    refreshTimerMessage(ownerId, { force: true });
-  }
-}
-
 function setTimerPaused(ctx, paused) {
   const ownerId = gameOwnerId(ctx);
   const state = getState(ownerId);
   if (!state) return showPanel(ctx, 'Нет активной игры.', replyKb(menuRows(ctx)));
-  changePause(ownerId, state, paused);
+  if (state.timer && hands.setPaused(state, paused)) {
+    setState(ownerId, state);
+    refreshTimerMessage(ownerId, { force: true });
+  }
   const note = paused ? '⏸ <b>Таймер на паузе</b>' : '⏯ <b>Таймер снова идёт</b>';
   showRichPanel(ctx, `<p>${note}</p>` + statusHtml(state), gameRows(state));
 }
@@ -2122,27 +2160,9 @@ bot.hears(BTN_PAUSE, ctx => setTimerPaused(ctx, true));
 bot.hears(BTN_RESUME, ctx => setTimerPaused(ctx, false));
 
 function cancelLastEvent(ownerId, state) {
-  const last = state.log.pop();
-  if (!last) return false;
-  if (last.type === 'REBUY') {
-    // rebuy undo: put the player back into "busted" at their original spot
-    state.busted.splice(last.bustedIndex, 0, last.id);
-    state.rebuys[last.id]--;
-  } else if (last.type === 'BUST') {
-    state.busted = state.busted.filter(x => x !== last.id);
-    if (last.by) state.knockouts[last.by]--;
-  } else if (last.type === 'LEVEL') {
-    state.blindLevel = Math.max(0, (state.blindLevel || 0) - 1);
-    // таймер возвращается к остатку, который был у уровня в момент смены; если уровень сменился
-    // сам по таймеру (остатка уже не было) — возвращённый уровень идёт заново целиком
-    if (state.timer) {
-      setTimerRemaining(state, last.prevRemainingMs > 0 ? last.prevRemainingMs : levelDurationMs(state, state.blindLevel));
-    }
-  } else if (last.type === 'JOIN') {
-    delete state.players[last.id];
-    delete state.rebuys[last.id];
-    delete state.knockouts[last.id];
-  }
+  // Settled hands are reopened in the host panel; standalone events share the same undo.
+  if (!hands.canUndoEvent(state)) return false;
+  hands.undoEvent(state,Date.now(),{getReentryPolicy});
   setState(ownerId, state);
   return true;
 }
@@ -2152,7 +2172,8 @@ bot.hears(BTN_CANCEL, ctx => {
   const state = getState(ownerId);
   if (!state) return showPanel(ctx, 'Нет активной игры.', replyKb(menuRows(ctx)));
   if (!cancelLastEvent(ownerId, state)) {
-    return showRichPanel(ctx, `<p>Нечего отменять.</p>` + statusHtml(state), gameRows(state));
+    const note = state.tracker ? 'Ход и вылеты можно отменить в пульте хоста.' : 'Нечего отменять.';
+    return showRichPanel(ctx, `<p>${note}</p>` + statusHtml(state), gameRows(state));
   }
   refreshTimerMessage(ownerId, { force: true }); // отменили смену уровня или re-entry — закреп должен это показать сразу
   showRichPanel(ctx, `<p>↩️ <b>Последнее событие отменено</b></p>` + statusHtml(state), gameRows(state));
@@ -2172,6 +2193,8 @@ bot.action('back:status', ctx => {
 bot.hears(BTN_REBUY, ctx => {
   const state = getState(gameOwnerId(ctx));
   if (!state) return showPanel(ctx, 'Нет активной игры.', replyKb(menuRows(ctx)));
+  if (state.tracker?.hand) return ctx.reply('Сначала закрой раздачу в пульте хоста.');
+  if (hands.isPaused(state)) return ctx.reply('Сначала продолжи игру.');
   if (!canRebuyNow(state)) {
     const closedBySchedule = state.structure && state.structure.rebuyRule && state.structure.rebuyRule[state.blindLevel || 0] === REBUY_CLOSED;
     const reason = reentryOffBySettings(state)
@@ -2182,33 +2205,32 @@ bot.hears(BTN_REBUY, ctx => {
     return showPanel(ctx, `🚫 ${reason}`, replyKb(gameRows(state)));
   }
   const maxRebuys = maxRebuysConfigured(state);
-  const candidates = state.busted.filter(id => state.rebuys[id] < maxRebuys);
+  const candidates = hands.reentryOptions(state,{getReentryPolicy}).candidates;
   if (!candidates.length) {
     return showPanel(ctx, `Докупаться некому (никто не выбыл, либо у всех уже ${maxRebuys}/${maxRebuys} re-entry).`, replyKb(gameRows(state)));
   }
   showPanel(
     ctx,
     `💰 ${b('Re-entry')}\nКто возвращается за стол?`,
-    kb([...candidates.map(id => [Markup.button.callback(state.players[id], `rebuy:${id}`)]), [BACK_TO_STATUS]])
+    kb([...candidates.slice().sort((a,b)=>Number(a.entryMode==='bb')-Number(b.entryMode==='bb')).map(p => [Markup.button.callback(state.players[p.id]+(p.entryMode==='bb'?' · вход на ББ':' · сразу'), `rebuy:${p.id}:${p.entryMode}`)]), [BACK_TO_STATUS]])
   );
 });
 
-bot.action(/^rebuy:(\d+)$/, ctx => {
+bot.action(/^rebuy:(\d+)(?::(immediate|bb))?$/, ctx => {
   const ownerId = gameOwnerId(ctx);
   const state = getState(ownerId);
   if (!state) return ctx.answerCbQuery('Нет активной игры');
-  if (!canRebuyNow(state)) return ctx.answerCbQuery('Re-entry сейчас недоступен');
   const id = ctx.match[1];
-  if (!state.players[id]) return ctx.answerCbQuery('Игрок не найден');
-  const bustedIndex = state.busted.indexOf(id);
-  if (bustedIndex === -1) return ctx.answerCbQuery('Игрок не выбыл — re-entry не нужен');
-  recordRebuy(ownerId, state, id);
+  let entryMode;
+  try { ({entryMode}=hands.reenter(state, id, {getReentryPolicy},ctx.match[2])); }
+  catch (error) { return ctx.answerCbQuery(error.message); }
+  setState(ownerId, state);
   ctx.answerCbQuery();
   // showRichPanel, не editMessageText: сообщения с инлайн-кнопками не могут одновременно
   // нести постоянную клавиатуру — шлём новое сообщение, чтобы кнопки внизу не пропадали
   showRichPanel(
     ctx,
-    `<p>💰 <b>${esc(state.players[id])}</b> докупился и возвращается за стол ${i(`(re-entry: ${state.rebuys[id]}/${maxRebuysConfigured(state)})`)}</p>` +
+    `<p>💰 <b>${esc(state.players[id])}</b> докупился и возвращается за стол ${i(`(re-entry: ${state.rebuys[id]}/${maxRebuysConfigured(state)})`)}${entryMode === 'bb' ? ' · ждёт ББ' : ' · сразу в игру'}</p>` +
       statusHtml(state),
     gameRows(state)
   );
@@ -2224,6 +2246,7 @@ function out1Keyboard(state) {
 bot.hears(BTN_OUT, ctx => {
   const state = getState(gameOwnerId(ctx));
   if (!state) return showPanel(ctx, 'Нет активной игры.', replyKb(menuRows(ctx)));
+  if (state.tracker) return ctx.reply('Вылеты учитываются через пульт хоста.');
   if (remainingPlayers(state).length < 2) {
     return showPanel(ctx, 'Недостаточно игроков в игре для фиксации выбывания.', replyKb(gameRows(state)));
   }
@@ -2240,6 +2263,7 @@ bot.action('out:back', ctx => {
 bot.action(/^out1:(\d+)$/, ctx => {
   const state = getState(gameOwnerId(ctx));
   if (!state) return ctx.answerCbQuery('Нет активной игры');
+  if (state.tracker) return ctx.answerCbQuery('Вылеты учитываются через пульт хоста.');
   const bustedId = ctx.match[1];
   const candidates = remainingPlayers(state).filter(id => id !== bustedId);
   ctx.answerCbQuery();
@@ -2259,11 +2283,15 @@ bot.action(/^out2:(\d+):(none|\d+)$/, ctx => {
   const ownerId = gameOwnerId(ctx);
   const state = getState(ownerId);
   if (!state) return ctx.answerCbQuery('Нет активной игры');
+  if (state.tracker) return ctx.answerCbQuery('Вылеты учитываются через пульт хоста.');
   const [, bustedId, byIdRaw] = ctx.match;
   const byId = byIdRaw === 'none' ? null : byIdRaw;
   if (state.busted.includes(bustedId)) return ctx.answerCbQuery('Этот игрок уже отмечен как выбывший');
 
-  recordBust(ownerId, state, bustedId, byId);
+  state.busted.push(bustedId);
+  if (byId) state.knockouts[byId] = (state.knockouts[byId] || 0) + 1;
+  state.log.push({ type: 'BUST', id: bustedId, by: byId, at: new Date().toISOString() });
+  setState(ownerId, state);
 
   const remaining = remainingPlayers(state).length;
   ctx.answerCbQuery();
@@ -2291,6 +2319,7 @@ function addPlayerKeyboard() {
 bot.hears(BTN_ADD_PLAYER, ctx => {
   const state = getState(gameOwnerId(ctx));
   if (!state) return showPanel(ctx, 'Нет активной игры.', replyKb(menuRows(ctx)));
+  if (state.tracker?.hand) return ctx.reply('Сначала закрой раздачу в пульте хоста.');
   if (!canAddPlayer(state)) {
     return showPanel(
       ctx,
@@ -2312,105 +2341,50 @@ bot.action(/^addplayer:(\d+)$/, ctx => {
   const ownerId = gameOwnerId(ctx);
   const state = getState(ownerId);
   if (!state) return ctx.answerCbQuery('Нет активной игры');
+  if (state.tracker?.hand) return ctx.answerCbQuery('Сначала закрой раздачу в пульте хоста.');
   const newId = ctx.match[1];
   if (state.players[newId]) return ctx.answerCbQuery('Этот игрок уже в турнире');
   if (Object.keys(state.players).length >= MAX_PLAYERS) return ctx.answerCbQuery(`Уже максимум ${MAX_PLAYERS} игроков`);
   const player = getPlayerByTelegramId(Number(newId));
   if (!player) return ctx.answerCbQuery('Игрок не найден');
 
-  const error = addTournamentPlayer(ownerId, state, player);
-  if (error) {
-    ctx.answerCbQuery();
-    return showRichPanel(ctx, '<p>🚫 ' + error + '</p>' + statusHtml(state), gameRows(state));
+  if (!getAvailablePlayers().some(p => String(p.telegram_id) === newId)) {
+    return ctx.answerCbQuery('Игрок уже участвует в другом турнире');
   }
+  try {
+    ensurePlayerStack(state);
+  } catch (error) {
+    ctx.answerCbQuery();
+    return showRichPanel(ctx, '<p>🚫 ' + esc(error.message) + '</p>' + statusHtml(state), gameRows(state));
+  }
+
+  recordJoin(ownerId, state, player);
   ctx.answerCbQuery('Добавлено');
 
   const msg = `<p>🆕 <b>${esc(player.display_name)}</b> присоединяется к турниру!</p>` + statusHtml(state);
   showRichPanel(ctx, msg, gameRows(state));
 });
 
-// --- передача хоста: организатор уезжает — отдаёт управление столом другому игроку этого турнира ---
 
-// кому можно передать: любой игрок этого стола (и ещё играющий, и выбывший), кроме самого хоста
-// и тех, у кого уже есть свой стол (у человека максимум один стол)
-function recordBust(ownerId, state, bustedId, byId) {
-  state.busted.push(bustedId);
-  if (byId) state.knockouts[byId] = (state.knockouts[byId] || 0) + 1;
-  state.log.push({ type: 'BUST', id: bustedId, by: byId, at: new Date().toISOString() });
-  setState(ownerId, state);
-}
-
-function addTournamentPlayer(ownerId, state, player) {
+// Shared tournament registration, including updates to physical seats.
+function recordJoin(ownerId, state, player) {
   const newId = String(player.telegram_id);
-  // стек новому игроку собирается из фактического остатка набора — точно так же, как докупка,
-  // а не как клон стартового стека (которого физически может уже не быть в целости)
-  const { stackResult } = state.structure;
-  const pool = poolAfterRebuysSoFar(state);
-  const attempt = pool ? computeTargetStack(pool, 1, stackResult.totalValue, 1) : { totalValue: 0 };
-  if (!pool || attempt.totalValue < stackResult.totalValue) {
-    return 'Недостаточно фишек для стартового стека';
-  }
   state.players[newId] = player.display_name;
   state.rebuys[newId] = 0;
   state.knockouts[newId] = 0;
   state.log.push({ type: 'JOIN', id: newId, at: new Date().toISOString() });
+  hands.rosterChange(state, state.log.at(-1));
   setState(ownerId, state);
 }
 
-function recordRebuy(ownerId, state, id) {
-  const bustedIndex = state.busted.indexOf(id);
-  state.busted.splice(bustedIndex, 1); // возвращаем игрока за стол
-  state.rebuys[id]++;
-  state.log.push({ type: 'REBUY', id, bustedIndex, at: new Date().toISOString() });
-  setState(ownerId, state);
-}
+const boardControl = createBoardControl({
+  playerName: id => getPlayerByTelegramId(id)?.display_name
+});
 
-async function boardControl({ ownerId, state }, request) {
-  const ctx = { from: { id: ownerId }, chat: { id: ownerId }, telegram: bot.telegram };
-  const active = remainingPlayers(state);
-  const available = canAddPlayer(state) ? getAvailablePlayers() : [];
-  const eligible = canRebuyNow(state)
-    ? state.busted.filter(id => state.rebuys[id] < maxRebuysConfigured(state)) : [];
-  const last = state.log.at(-1);
-  const revision = JSON.stringify([state.log.length, last, isTimerPaused(state), ownerId]);
-  const players = ids => ids.map(id => ({ id, name: state.players[id] }));
-  const { action, id, by } = request;
-  if (action === 'options') return {
-    hostName: state.players[ownerId] || getPlayerByTelegramId(ownerId)?.display_name || 'Хост',
-    revision, active: players(active), eligible: players(eligible),
-    available: available.map(p => ({ id: String(p.telegram_id), name: p.display_name })),
-    paused: isTimerPaused(state), timer: Boolean(state.timer && hasNextLevel(state)),
-    last: last && [({ BUST: 'Вылет', JOIN: 'Вход', REBUY: 'Ре-энтри', LEVEL: 'Смена уровня' })[last.type],
-      state.players[last.id]].filter(Boolean).join(' · ')
-  };
-  const stale = { error: 'Состояние изменилось. Выберите действие заново.' };
-  if (revision !== request.revision) return stale;
-  if (action === 'pause' && state.timer && hasNextLevel(state)) {
-    changePause(ownerId, state, !isTimerPaused(state));
-  } else if (isTimerPaused(state)) {
-    return stale;
-  } else if (action === 'undo' && last) {
-    cancelLastEvent(ownerId, state);
-    refreshTimerMessage(ownerId, { force: true });
-  } else if (action === 'bust' && active.includes(id) && active.length > 1 &&
-      (by === null || (active.includes(by) && by !== id))) {
-    recordBust(ownerId, state, id, by);
-    if (active.length === 2) {
-      await finalizeGame(ctx, state, ownerId);
-      return { finished: true };
-    }
-  } else if (action === 'rebuy' && eligible.includes(id)) {
-    recordRebuy(ownerId, state, id);
-  } else if (action === 'join') {
-    const player = available.find(p => String(p.telegram_id) === id);
-    if (!player) return stale;
-    const error = addTournamentPlayer(ownerId, state, player);
-    if (error) return { error };
-  } else return stale;
-  return { ok: true };
-}
+// --- передача хоста: организатор уезжает — отдаёт управление столом другому игроку этого турнира ---
 
-// --- передача хоста ---
+// кому можно передать: любой игрок этого стола (и ещё играющий, и выбывший), кроме самого хоста
+// и тех, у кого уже есть свой стол (у человека максимум один стол)
 function hostCandidates(ownerId, state) {
   return Object.keys(state.players).filter(id => String(id) !== String(ownerId) && !getState(Number(id)));
 }
@@ -2462,59 +2436,53 @@ bot.action('host:back', ctx => {
   ctx.editMessageText(HOST_PROMPT, kb(hostCandidatesKeyboard(ownerId, state)));
 });
 
-bot.action(/^host:ok:(\d+)$/, async ctx => {
-  const fromId = gameOwnerId(ctx);
-  const state = getState(fromId);
-  if (!state) return ctx.answerCbQuery('Нет активной игры');
-  const toId = Number(ctx.match[1]);
-  if (!hostCandidates(fromId, state).includes(String(toId))) return ctx.answerCbQuery('Этому игроку передать нельзя', { show_alert: true });
-
-  // закреп с таймером: у нового хоста он появится как у организатора, а прежний остаётся
-  // зрителем — его закреп продолжает обновляться
-  const prevChatId = String(state.adminChatId);
+// Same synchronous transfer and notification path for both clients.
+function transferHost(fromId, state, toId, actor) {
+  toId = Number(toId);
+  if (!hostCandidates(fromId, state).includes(String(toId))) throw Error('Этому игроку передать нельзя');
+  // Revoke old browser capability and switch the owner atomically.
+  delete state.hostDigest;
+  delete state.hostActorId;
+  state.hostKey = newBoardKey();
+  const prevChatId=String(state.adminChatId);
   if (state.timer) {
     state.timer.pins = timerPins(state);
     delete state.timer.messageId;
     if (state.timer.pins[toId] === 0) delete state.timer.pins[toId];
   }
-  state.hostKey = newBoardKey();
-  state.adminChatId = toId; // личный чат с ботом — это id пользователя
-  if (state.timer) {
-    state.timer.watchers = [...new Set([...(state.timer.watchers || []), prevChatId])].filter(id => id !== String(toId));
-  }
-  if (!moveState(fromId, toId, state)) return ctx.answerCbQuery('У этого игрока уже есть свой стол', { show_alert: true });
+  state.adminChatId=toId;
+  if(state.timer) state.timer.watchers=[...new Set([...(state.timer.watchers||[]),prevChatId])].filter(id=>id!==String(toId));
+  if(!moveState(fromId,toId,state)) throw Error('У этого игрока уже есть свой стол');
+  for(const [adminId,ownerId] of actingOwner) if(ownerId===fromId) actingOwner.set(adminId,toId);
+  actingOwner.delete(actor.id);
+  actingOwner.delete(toId);
+  const toName=state.players[toId];
+  const me=getPlayerByTelegramId(actor.id);
+  const fromName=me?me.display_name:displayNameOf(actor);
+  refreshTimerMessage(toId,{force:true}).catch(err=>console.error('Host timer notice failed:',err.message));
+  const notify=(async()=>{
+    let delivered=true;
+    try {
+      await clearLiveMessagesIn(toId);
+      const html=`<p>👑 <b>${esc(fromName)}</b> передал тебе управление турниром №${state.gameNo}. Теперь кнопки стола — у тебя.</p>`+statusHtml(state);
+      trackLiveMessageIn(toId,await sendRich(toId,html,gameRows(state)));
+    } catch(err) { delivered=false;console.error(`Host transfer notice to ${toId} failed:`,err.message); }
+    if(fromId!==actor.id) await sendRich(fromId,`<p>👑 Владелец лиги передал управление вашим турниром игроку <b>${esc(toName)}</b>.</p>`,menuRowsFor(fromId,'private')).catch(()=>{});
+    return delivered;
+  })();
+  return {toName,notify};
+}
+
+bot.action(/^host:ok:(\d+)$/, async ctx => {
+  const fromId=gameOwnerId(ctx),state=getState(fromId);
+  if(!state)return ctx.answerCbQuery('Нет активной игры');
+  let result;
+  try {result=transferHost(fromId,state,Number(ctx.match[1]),ctx.from);}
+  catch(err){return ctx.answerCbQuery(err.message,{show_alert:true});}
   ctx.answerCbQuery('Хост передан');
-
-  // владелец лиги, который управлял этим столом через "Войти", остаётся в нём; сам передавший — выходит
-  for (const [adminId, ownerId] of actingOwner) {
-    if (ownerId === fromId) actingOwner.set(adminId, toId);
-  }
-  actingOwner.delete(ctx.from.id);
-  actingOwner.delete(toId); // новый хост управляет своим столом, а не тем, в который "входил"
-
-  const toName = state.players[toId];
-  const me = getPlayerByTelegramId(ctx.from.id);
-  const fromName = me ? me.display_name : displayNameOf(ctx.from);
-  refreshTimerMessage(toId, { force: true });
-
-  let delivered = true;
-  try {
-    await clearLiveMessagesIn(toId);
-    const html = `<p>👑 <b>${esc(fromName)}</b> передал тебе управление турниром №${state.gameNo}. Теперь кнопки стола — у тебя.</p>` + statusHtml(state);
-    trackLiveMessageIn(toId, await sendRich(toId, html, gameRows(state)));
-  } catch (err) {
-    delivered = false;
-    console.error(`Host transfer notice to ${toId} failed:`, err.message);
-  }
-  // владелец лиги передал чужой стол — прежнему организатору тоже сообщаем, его кнопки больше не работают
-  if (fromId !== ctx.from.id) {
-    await sendRich(fromId, `<p>👑 Владелец лиги передал управление вашим турниром игроку <b>${esc(toName)}</b>.</p>`, menuRowsFor(fromId, 'private')).catch(() => {});
-  }
-
-  const note = delivered
-    ? ''
-    : `\n\n⚠️ Не получилось написать ${b(toName)} — пусть откроет бота и зайдёт в «${BTN_ACTIVE_GAMES}».`;
-  showPanel(ctx, `✅ Хост передан: столом теперь управляет ${b(toName)}.${note}`, replyKb(menuRows(ctx)));
+  const delivered=await result.notify;
+  const note=delivered?'':`\n\n⚠️ Не получилось написать ${b(result.toName)} — пусть откроет бота и зайдёт в «${BTN_ACTIVE_GAMES}».`;
+  showPanel(ctx,`✅ Хост передан: столом теперь управляет ${b(result.toName)}.${note}`,replyKb(menuRows(ctx)));
 });
 
 // --- end game ---
@@ -2544,15 +2512,21 @@ async function finalizeGame(ctx, state, ownerId) {
     };
   });
 
+  delete state.hostDigest;
+  delete state.hostActorId;
+  delete state.hostKey;
   state.endedAt = new Date().toISOString();
-  clearState(ownerId, state); // стол освобождён — новую игру можно начинать не дожидаясь подтверждения этой
-  await removeTimerMessage(state);
-  if (actingOwner.get(ctx.from.id) === ownerId) actingOwner.delete(ctx.from.id);
+  const closeFinal = () => {
+    clearState(ownerId,state);
+    if(actingOwner.get(ctx.from.id)===ownerId) actingOwner.delete(ctx.from.id);
+    return removeTimerMessage(state);
+  };
 
   if (isAdmin(ctx)) {
     // владелец подтверждает результаты по умолчанию — спрашивать разрешения не у кого
     const titlesBefore = getTitleHolders();
     saveGameResults(state, results, N);
+    const cleanup = closeFinal();
     const unlockedAchievements = checkAndUnlockAchievements(state.gameId, results);
     const news = newsAnnounceHtml(
       achievementsAnnounceLines(unlockedAchievements, resultsNameMap(results)),
@@ -2561,8 +2535,9 @@ async function finalizeGame(ctx, state, ownerId) {
     // из БД, а не formatProtocolHtml(state,...): там уже есть застывший snapshot рейтинга до/после
     const protocol = protocolHtmlFromDb(getGameById(state.gameId)) + news;
     // в канал — первым и независимо от чата владельца: 429 там не должен оставлять канал без протокола
+    await cleanup;
     await sendProtocolToChannel(protocol, `game #${state.gameNo}`);
-    await showRichPanel(ctx, protocol, menuRows(ctx));
+    await showRichPanel(ctx, protocol, menuRows(ctx)).catch(err=>console.error('Final protocol notice failed:',err.message));
     if (ownerId !== ctx.from.id) {
       // владелец завершил чужой стол через "Активные турниры" — организатора стоит уведомить
       await sendRich(ownerId, `<p>🏁 <b>Владелец лиги завершил ваш турнир.</b></p>` + protocol).catch(() => {});
@@ -2573,6 +2548,7 @@ async function finalizeGame(ctx, state, ownerId) {
 
   // организатор не является владельцем — результат ждёт подтверждения, прежде чем попасть в статистику
   const approvalId = crypto.randomUUID();
+  const protocol = formatProtocolHtml(state, results, N);
   addPendingApproval(approvalId, {
     state,
     results,
@@ -2581,13 +2557,13 @@ async function finalizeGame(ctx, state, ownerId) {
     requestedByName: displayNameOf(ctx.from)
   });
 
-  const protocol = formatProtocolHtml(state, results, N);
+  await closeFinal();
   await showRichPanel(
     ctx,
     `<p>🕐 <b>Турнир завершён и отправлен на подтверждение организатору лиги.</b> Как только подтвердят — появится в статистике и канале. Если подтверждения не будет в течение 24 часов, заявка удалится автоматически.</p>` +
       protocol,
     menuRows(ctx)
-  );
+  ).catch(err=>console.error('Pending approval notice failed:',err.message));
 
   for (const adminId of ADMIN_IDS) {
     await sendRichInline(
@@ -2859,6 +2835,13 @@ function statsBodyHtml(p, season = seasonYear()) {
   }
   const last = mixed ? getRatingPage('points', 0, -1).find(row => row.telegram_id === p.telegram_id) : stats;
   groups[3].push([mixed ? 'Последний результат за всё время' : 'Последний результат', lastResultLabel(last || {})]);
+  const counts = getHandStats(p.telegram_id, season);
+  if (counts[0]) {
+    const rate = (n, d) => d ? `${Math.round(100 * n / d)}% (${n}/${d})` : '—';
+    groups.push([['Сыграно раздач', counts[0]], ['VPIP', rate(counts[1], counts[0])],
+      ['PFR', rate(counts[2], counts[0])], ['3-Bet', rate(counts[3], counts[4])], ['C-Bet флоп', rate(counts[5], counts[6])]]);
+  }
+
   const SPACER = '<tr><td colspan="2"></td></tr>';
   const body = groups
     .map(rows => rows.map(([label, value]) => `<tr><td>${label}</td><td align="center"><b>${value}</b></td></tr>`).join(''))
@@ -3300,6 +3283,7 @@ bot.command('help', ctx => {
   if (canOrganize(ctx)) {
     lines.push('', `🔧 ${b('Организатору:')}`, `🎮 /newgame — начать турнир`);
   }
+  if (SCOREBOARD_URL && canOrganize(ctx)) lines.push('/host — личный пульт раздач');
   if (isAdmin(ctx)) {
     lines.push(
       '',
@@ -3509,8 +3493,53 @@ setInterval(() => {
     getActiveGames,
     toView: scoreboardView,
     control: boardControl,
-    botToken: BOT_TOKEN,
+    setState,
+    getAvailablePlayers,
+    ensurePlayerStack,
+    getReentryPolicy,
+    getTournamentView: (state,ownerId,actorId) => {
+      const d=scoreboardView(state);
+      const finished=remainingPlayers(state).length===1&&!state.tracker?.hand;
+      return { standings:d.standings, finalStandings:finished?tournamentStandings({...state,endedAt:new Date().toISOString()}):d.standings,
+        prizes:d.prizes, buyIn:state.buyIn||0, invested:totalInvested(state), host:String(ownerId),
+        hostCandidates:hostCandidates(ownerId,state), lastRebuyLevel:d.lastRebuyLevel, reserve:maxRebuyStacksNow(state),
+        isLeagueOwner:ADMIN_IDS.includes(actorId), canFinalize:finished };
+    },
+    authorizeHost: (actorId,ownerId) => actorId===ownerId || (ADMIN_IDS.includes(actorId) && actingOwner.get(actorId)===ownerId),
+    onTransferHost: (ownerId,state,actor,input) => {
+      const result=transferHost(ownerId,state,input.id,actor);
+      result.notify.catch(err=>console.error('Host notice failed:',err.message));
+      return {message:'Хост передан: '+result.toName};
+    },
+    onFinalize: async (ownerId,state,actor) => {
+      const player=getPlayerByTelegramId(actor.id);
+      const ctx={from:{...actor,first_name:actor.first_name||player?.display_name},chat:{id:actor.id,type:'private'},telegram:bot.telegram};
+      // Finalize synchronously persists the result/approval before the first await.
+      const pending=finalizeGame(ctx,state,ownerId);
+      if(getState(ownerId)?.gameId===state.gameId) { await pending; throw Error('Не удалось сохранить турнир'); }
+      pending.catch(err=>console.error('Final tournament notification failed:',err.message));
+      return {message:ADMIN_IDS.includes(actor.id)?'Турнир сохранён':'Турнир отправлен на подтверждение владельцу лиги'};
+    },
+    onAbort: (ownerId,state,actor) => {
+      if(remainingPlayers(state).length===1&&!state.tracker?.hand) throw Error('Турнир уже сыгран; сохрани результат');
+      clearState(ownerId);
+      if(actingOwner.get(actor.id)===ownerId) actingOwner.delete(actor.id);
+      removeTimerMessage(state).catch(err=>console.error('Timer cleanup failed:',err.message));
+      sendRich(actor.id,'<p>🗑 Турнир прерван досрочно — данные не сохранены.</p>',menuRowsFor(actor.id,'private')).catch(err=>console.error('Abort notice failed:',err.message));
+      return {message:'Турнир прерван без сохранения'};
+    },
+    onTimerChanged: (ownerId) => refreshTimerMessage(ownerId, { force: true }),
+    onHandFinished: async (ownerId, state) => {
+      const text = remainingPlayers(state).length === 1
+        ? 'Остался один игрок. Нажми «' + BTN_ENDGAME + '» для сохранения турнира.'
+        : state.hostBreak?.reason === 'reentry'
+          ? 'Вылет записан. Доступен re-entry перед следующей раздачей в пульте хоста.'
+          : state.tracker?.hand ? 'Вылет записан. Следующая раздача началась автоматически.'
+          : 'Вылет записан.';
+      await sendRich(ownerId, '<p>' + text + '</p>' + statusHtml(state), gameRows(state));
+    },
     botUsername: BOT_USERNAME,
+    botToken: BOT_TOKEN,
     recapRoot: recap.out
   });
   sweepExpiredApprovals().catch(err => console.error('Initial approval sweep failed:', err.message));
