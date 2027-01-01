@@ -62,22 +62,58 @@ async function streamVideo(file, req, res) {
   stream.on('error', () => res.destroy()).pipe(res);
 }
 
-function serveLeagueRecap(root, req, res, pathname) {
-  if (!pathname.startsWith(PREFIX)) return false;
+const assetPattern = '(index\\.html|show\\.css|show\\.js|data\\.js|aces\\.webp|media/[a-f0-9]{20}\\.(?:png|jpe?g|webp|gif|mp4))?';
+const publicPattern = new RegExp('^(\\d{4})/' + assetPattern + '$');
+const privatePattern = new RegExp('^(\\d{4})/([a-f0-9]{32})/' + assetPattern + '$');
 
-  const match = pathname
-    .slice(PREFIX.length)
-    .match(
-      /^(\d{4})\/([a-f0-9]{32})\/(index\.html|show\.css|show\.js|data\.js|aces\.webp|media\/[a-f0-9]{20}\.(?:png|jpe?g|webp|gif|mp4))?$/
-    );
-  if (!root || !match || !['GET', 'HEAD'].includes(req.method)) {
+async function serveRelease(base, expected, name, req, res, liveData) {
+  const release = await fs.realpath(expected);
+  if (release !== expected || !inside(base, release)) return deny(res);
+
+  const manifestPath = await fs.realpath(path.join(release, 'manifest.json'));
+  if (manifestPath !== path.join(release, 'manifest.json')) return deny(res);
+  const manifest = JSON.parse(await fs.readFile(manifestPath, 'utf8'));
+  if (
+    !Array.isArray(manifest) ||
+    !manifest.includes(name) ||
+    (!rootAssets.has(name) && !name.startsWith('media/'))
+  )
+    return deny(res);
+
+  const file = await fs.realpath(path.join(release, name));
+  if (file !== path.join(release, name) || !inside(release, file)) return deny(res);
+  if (name.endsWith('.mp4')) return await streamVideo(file, req, res);
+
+  const data = name === 'data.js' && liveData ? liveData : await fs.readFile(file);
+  res.writeHead(200, {
+    ...headers,
+    'Content-Type': types[path.extname(name)],
+    'Content-Length': data.length,
+  });
+  res.end(req.method === 'HEAD' ? undefined : data);
+}
+
+function serveLeagueRecap(root, req, res, pathname, publicRoot, publishedData) {
+  if (!pathname.startsWith(PREFIX)) return false;
+  const suffix = pathname.slice(PREFIX.length);
+  const published = suffix.match(publicPattern);
+  const privateMatch = suffix.match(privatePattern);
+  if (!['GET', 'HEAD'].includes(req.method) || (!published && !privateMatch)) {
     deny(res);
     return true;
   }
 
-  const [, year, key, name = 'index.html'] = match;
   (async () => {
     try {
+      if (published) {
+        if (!publicRoot) return deny(res);
+        const [, year, name = 'index.html'] = published;
+        const base = await fs.realpath(publicRoot);
+        return await serveRelease(base, path.join(base, year), name, req, res, publishedData?.get(year));
+      }
+
+      if (!root) return deny(res);
+      const [, year, key, name = 'index.html'] = privateMatch;
       const base = await fs.realpath(root);
       const yearDir = path.join(base, year);
       const activePath = await fs.realpath(path.join(yearDir, 'active.json'));
@@ -91,31 +127,7 @@ function serveLeagueRecap(root, req, res, pathname) {
       )
         return deny(res);
 
-      const expected = path.join(yearDir, 'releases', active.version);
-      const release = await fs.realpath(expected);
-      if (release !== expected || !inside(base, release)) return deny(res);
-
-      const manifestPath = await fs.realpath(path.join(release, 'manifest.json'));
-      if (manifestPath !== path.join(release, 'manifest.json')) return deny(res);
-      const manifest = JSON.parse(await fs.readFile(manifestPath, 'utf8'));
-      if (
-        !Array.isArray(manifest) ||
-        !manifest.includes(name) ||
-        (!rootAssets.has(name) && !name.startsWith('media/'))
-      )
-        return deny(res);
-
-      const file = await fs.realpath(path.join(release, name));
-      if (file !== path.join(release, name) || !inside(release, file)) return deny(res);
-      if (name.endsWith('.mp4')) return await streamVideo(file, req, res);
-
-      const data = await fs.readFile(file);
-      res.writeHead(200, {
-        ...headers,
-        'Content-Type': types[path.extname(name)],
-        'Content-Length': data.length,
-      });
-      res.end(req.method === 'HEAD' ? undefined : data);
+      return await serveRelease(base, path.join(yearDir, 'releases', active.version), name, req, res);
     } catch {
       deny(res);
     }

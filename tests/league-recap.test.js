@@ -341,3 +341,45 @@ test('standalone embeds only curated media; inline data cannot close the script'
   assert.throws(() => writeStandalone(release, data, paths.filter(p => p !== video), out), /Invalid standalone asset/);
   assert.throws(() => writeStandalone(release, data, paths, path.join(release, 'bad.html')), /outside the release/);
 });
+
+// The Git-bundled release is served through the normal scoreboard HTTP server.
+test('bundled league recap exposes only published assets and refreshes statistics', async t => {
+  const { readData, refreshShow, hashName } = require('../src/league-recap/published');
+  const publicRoot = path.resolve(__dirname, '../recap-releases');
+  const release = path.join(publicRoot, '2026');
+  const data = readData(path.join(release, 'data.js'));
+  const bindings = JSON.parse(await fs.readFile(path.join(release, 'bindings.json'), 'utf8'));
+  const manifest = JSON.parse(await fs.readFile(path.join(release, 'manifest.json'), 'utf8'));
+  assert.equal(data.slides.length, 25);
+  const metrics = { games: 12, wins: 3, top3: 4, points: 15, knockouts: 7, reentries: 8, hours: 9 };
+  const playerMetrics = new Map([['Test Player', metrics]]);
+  // Use one fictional identity for all player bindings in the synthetic season.
+  for (const binding of bindings) {
+    for (const item of [...binding.stats, ...(binding.replacements || []).flatMap(r => r.refs)]) {
+      if (item.player) item.player = hashName('Test Player');
+    }
+  }
+  const league = { totals: { games: 100, reentries: 20, knockouts: 50, hours: 150, entries: 200, players: 12 }, players: playerMetrics, months: [{label:'2026-12',value:100}], lastGame: 1 };
+  const updated = refreshShow(data, bindings, league, '2026-12-31T20:59:59.999Z');
+  assert.equal(updated.slides.find(s => s.id === 'scale').stats[0].value, 100);
+  assert.equal(updated.slides.find(s => s.id === 'vova').stats[0].value, 7);
+  assert.match(updated.slides.find(s => s.id === 'vova').punch, /7/);
+  assert.deepEqual(updated.slides.find(s => s.id === 'chat-scale'), data.slides.find(s => s.id === 'chat-scale'));
+  assert.deepEqual(updated.slides.find(s => s.id === 'volskaya-dec11'), data.slides.find(s => s.id === 'volskaya-dec11'));
+  assert.equal(updated.slides.find(s => s.id === 'calendar').chart[0].value, 100);
+  const buffer = Buffer.from('window.LEAGUE_SHOW=' + JSON.stringify(updated) + ';');
+  const server = startScoreboardServer({port:0,host:'127.0.0.1',gameEvents:new EventEmitter(),getActiveGames:()=>[],botUsername:'test',leagueRecapPublicRoot:publicRoot,leagueRecapPublishedData:new Map([['2026',buffer]])});
+  t.after(() => server.close());
+  await once(server,'listening');
+  const prefix = 'http://127.0.0.1:' + server.address().port + '/t/league-recap/2026/';
+  assert.equal((await fetch(prefix)).status,200);
+  assert.equal(await (await fetch(prefix+'data.js')).text(),buffer.toString());
+  for(const name of manifest) assert.equal((await fetch(prefix+name,{method:'HEAD'})).status,200,name);
+  for(const name of ['notes.txt','manifest.json','bindings.json','active.json','../../poker.db','media/no.png','a'.repeat(32)+'/'])
+    assert.equal((await fetch(prefix+name)).status,404,name);
+  const video=manifest.find(s=>s.endsWith('.mp4'));
+  const r=await fetch(prefix+video,{headers:{Range:'bytes=0-9'}});
+  assert.equal(r.status,206);
+  assert.equal((await r.arrayBuffer()).byteLength,10);
+  assert.equal((await fetch(prefix,{method:'POST'})).status,404);
+});

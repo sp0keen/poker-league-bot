@@ -1,0 +1,343 @@
+[
+  {
+    "id": "scale",
+    "stats": [
+      {
+        "index": 0,
+        "ref": "league.games"
+      },
+      {
+        "index": 1,
+        "ref": "league.reentries"
+      },
+      {
+        "index": 2,
+        "ref": "league.knockouts"
+      }
+    ],
+    "months": false
+  },
+  {
+    "id": "hours",
+    "stats": [
+      {
+        "index": 0,
+        "ref": "league.hours"
+      },
+      {
+        "index": 1,
+        "ref": "league.entries"
+      },
+      {
+        "index": 2,
+        "ref": "league.players"
+      }
+    ],
+    "months": false
+  },
+  {
+    "id": "calendar",
+    "stats": [],
+    "months": true
+  },
+  {
+    "id": "nikita",
+    "stats": [
+      {
+        "index": 0,
+        "ref": "player.games",
+        "player": "7682b3287b6ac3b06f4972dd309c0ea7028bdb23d7c3f0a05c4b4d9bfabe353b"
+      },
+      {
+        "index": 1,
+        "ref": "player.wins",
+        "player": "7682b3287b6ac3b06f4972dd309c0ea7028bdb23d7c3f0a05c4b4d9bfabe353b"
+      },
+      {
+        "index": 2,
+        "ref": "player.points",
+        "player": "7682b3287b6ac3b06f4972dd309c0ea7028bdb23d7c3f0a05c4b4d9bfabe353b"
+      }
+    ],
+    "months": false
+  },
+  {
+    "id": "vova",
+    "stats": [
+      {
+        "index": 0,
+        "ref": "player.knockouts",
+        "player": "3be6d70741dd8e460aaeb83bec016cba18b279a4bf40ea11920734b4836723bf"
+      },
+      {
+        "index": 1,
+        "ref": "player.games",
+        "player": "3be6d70741dd8e460aaeb83bec016cba18b279a4bf40ea11920734b4836723bf"
+      },
+      {
+        "index": 2,
+        "ref": "player.wins",
+        "player": "3be6d70741dd8e460aaeb83bec016cba18b279a4bf40ea11920734b4836723bf"
+      }
+    ],
+    "months": false,
+    "replacements": [
+      {
+        "field": "punch",
+        "from": "136",
+        "template": "{0}",
+        "refs": [
+          {
+            "ref": "player.knockouts",
+            "player": "3be6d70741dd8e460aaeb83bec016cba18b279a4bf40ea11920734b4836723bf"
+          }
+        ],
+        "baseline": [
+          136
+        ]
+      }
+    ]
+  },
+  {
+    "id": "sheron",
+    "stats": [
+      {
+        "index": 0,
+        "ref": "player.games",
+        "player": "ea7225d15098a50555c146958eadd677cdb627a1b5eecea6b2c3351c8e987ae4"
+      },
+      {
+        "index": 1,
+        "ref": "player.top3",
+        "player": "ea7225d15098a50555c146958eadd677cdb627a1b5eecea6b2c3351c8e987ae4"
+      },
+      {
+        "index": 2,
+        "ref": "player.wins",
+        "player": "ea7225d15098a50555c146958eadd677cdb627a1b5eecea6b2c3351c8e987ae4"
+      }
+    ],
+    "months": false
+  },
+  {
+    "id": "maxim",
+    "stats": [
+      {
+        "index": 0,
+        "ref": "player.games",
+        "player": "2545f6cad047b4701694af107b6f8eb15e93d4d64448f79e64fb1a10b32d0f8a"
+      },
+      {
+        "index": 1,
+        "ref": "player.points",
+        "player": "2545f6cad047b4701694af107b6f8eb15e93d4d64448f79e64fb1a10b32d0f8a"
+      },
+      {
+        "index": 2,
+        "ref": "player.knockouts",
+        "player": "2545f6cad047b4701694af107b6f8eb15e93d4d64448f79e64fb1a10b32d0f8a"
+      }
+    ],
+    "months": false
+  },
+  {
+    "id": "nastya",
+    "stats": [
+      {
+        "index": 0,
+        "ref": "player.games",
+        "player": "801aef2e3c3f72094c6205cb3d54d24066af06d91d94de807699cb1f54a78f96"
+      },
+      {
+        "index": 1,
+        "ref": "player.reentries",
+        "player": "801aef2e3c3f72094c6205cb3d54d24066af06d91d94de807699cb1f54a78f96"
+      },
+      {
+        "index": 2,
+        "ref": "player.wins",
+        "player": "801aef2e3c3f72094c6205cb3d54d24066af06d91d94de807699cb1f54a78f96"
+      }
+    ],
+    "months": false
+  },
+  {
+    "id": "ksusha",
+    "stats": [
+      {
+        "index": 0,
+        "ref": "player.games",
+        "player": "e06926fe9258a39fe541319f0d34df42522d1d493dcd8f7dbeead631ba8e6f7d"
+      },
+      {
+        "index": 1,
+        "ref": "player.wins",
+        "player": "e06926fe9258a39fe541319f0d34df42522d1d493dcd8f7dbeead631ba8e6f7d"
+      },
+      {
+        "index": 2,
+        "ref": "player.knockouts",
+        "player": "e06926fe9258a39fe541319f0d34df42522d1d493dcd8f7dbeead631ba8e6f7d"
+      }
+    ],
+    "months": false
+  },
+  {
+    "id": "nastya-dolphin",
+    "stats": [
+      {
+        "index": 0,
+        "ref": "player.games",
+        "player": "a3440c7f045038f1b92d19fd7eafd3d6160e4a5f844579fa3c771368c0f40140"
+      },
+      {
+        "index": 1,
+        "ref": "player.top3",
+        "player": "a3440c7f045038f1b92d19fd7eafd3d6160e4a5f844579fa3c771368c0f40140"
+      },
+      {
+        "index": 2,
+        "ref": "player.wins",
+        "player": "a3440c7f045038f1b92d19fd7eafd3d6160e4a5f844579fa3c771368c0f40140"
+      }
+    ],
+    "months": false
+  },
+  {
+    "id": "yuri",
+    "stats": [
+      {
+        "index": 0,
+        "ref": "player.games",
+        "player": "163813abe136a832dbc82594de8be6a94b229f36749d2d43ac38e0a7c84e971b"
+      },
+      {
+        "index": 1,
+        "ref": "player.reentries",
+        "player": "163813abe136a832dbc82594de8be6a94b229f36749d2d43ac38e0a7c84e971b"
+      },
+      {
+        "index": 2,
+        "ref": "player.wins",
+        "player": "163813abe136a832dbc82594de8be6a94b229f36749d2d43ac38e0a7c84e971b"
+      }
+    ],
+    "months": false,
+    "replacements": [
+      {
+        "field": "headline",
+        "from": "23 раза заплатил за вход в свою же хату",
+        "template": "Ре-энтри в свою же хату — {0}",
+        "refs": [
+          {
+            "ref": "player.reentries",
+            "player": "163813abe136a832dbc82594de8be6a94b229f36749d2d43ac38e0a7c84e971b"
+          }
+        ],
+        "baseline": [
+          23
+        ]
+      }
+    ]
+  },
+  {
+    "id": "phil",
+    "stats": [
+      {
+        "index": 0,
+        "ref": "player.games",
+        "player": "e6724e3b2f1ea6832037c84f600a8f52c19e3ba3e18a90010dbba339ef56a926"
+      },
+      {
+        "index": 1,
+        "ref": "player.reentries",
+        "player": "e6724e3b2f1ea6832037c84f600a8f52c19e3ba3e18a90010dbba339ef56a926"
+      },
+      {
+        "index": 2,
+        "ref": "player.points",
+        "player": "e6724e3b2f1ea6832037c84f600a8f52c19e3ba3e18a90010dbba339ef56a926"
+      }
+    ],
+    "months": false
+  },
+  {
+    "id": "cameos",
+    "stats": [],
+    "months": false,
+    "replacements": [
+      {
+        "field": "kicker",
+        "from": "8 ТУРНИРОВ НА ДВОИХ • 0 ПОБЕД",
+        "template": "ИВАН: {0} ИГР, {1} ПОБЕД • ПАША: {2} ИГР, {3} ПОБЕД",
+        "refs": [
+          {
+            "ref": "player.games",
+            "player": "cc0781950ffebec65a7f552e099f5111dc6526384615f13801e3f0d25b38e960"
+          },
+          {
+            "ref": "player.wins",
+            "player": "cc0781950ffebec65a7f552e099f5111dc6526384615f13801e3f0d25b38e960"
+          },
+          {
+            "ref": "player.games",
+            "player": "5cb5938fe8871f7087621a4383a9cbff5718bbf77fb3e6406b13d8138fe31a06"
+          },
+          {
+            "ref": "player.wins",
+            "player": "5cb5938fe8871f7087621a4383a9cbff5718bbf77fb3e6406b13d8138fe31a06"
+          }
+        ],
+        "baseline": [
+          6,
+          0,
+          2,
+          0
+        ]
+      },
+      {
+        "field": "sub",
+        "from": "шесть турниров, ноль побед",
+        "template": "турниров: {0}, побед: {1}",
+        "refs": [
+          {
+            "ref": "player.games",
+            "player": "cc0781950ffebec65a7f552e099f5111dc6526384615f13801e3f0d25b38e960"
+          },
+          {
+            "ref": "player.wins",
+            "player": "cc0781950ffebec65a7f552e099f5111dc6526384615f13801e3f0d25b38e960"
+          }
+        ],
+        "baseline": [
+          6,
+          0
+        ]
+      },
+      {
+        "field": "sub",
+        "from": "два турнира, три ре-энтри, ноль очков",
+        "template": "турниров: {0}, ре-энтри: {1}, очков: {2}",
+        "refs": [
+          {
+            "ref": "player.games",
+            "player": "5cb5938fe8871f7087621a4383a9cbff5718bbf77fb3e6406b13d8138fe31a06"
+          },
+          {
+            "ref": "player.reentries",
+            "player": "5cb5938fe8871f7087621a4383a9cbff5718bbf77fb3e6406b13d8138fe31a06"
+          },
+          {
+            "ref": "player.points",
+            "player": "5cb5938fe8871f7087621a4383a9cbff5718bbf77fb3e6406b13d8138fe31a06"
+          }
+        ],
+        "baseline": [
+          2,
+          3,
+          0
+        ]
+      }
+    ]
+  }
+]
