@@ -3540,7 +3540,8 @@ setInterval(() => {
     },
     botUsername: BOT_USERNAME,
     botToken: BOT_TOKEN,
-    recapRoot: recap.out
+    recapRoot: recap.out,
+    leagueRecapRoot: require('node:path').join(PROJECT_ROOT, '.recap-production', 'league')
   });
   sweepExpiredApprovals().catch(err => console.error('Initial approval sweep failed:', err.message));
   bot.launch(); // не await — промис резолвится только после остановки поллинга

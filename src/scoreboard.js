@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { serveRecap } = require('./year-recap/production');
+const { serveLeagueRecap } = require('./league-recap/production');
 const { WEB_ROOT } = require('./paths');
 
 // Веб-табло турнира: страница scoreboard.html + её данные. Живёт в том же процессе, что и бот, и
@@ -82,7 +83,7 @@ function safeHostKey(expected, supplied) {
   return a.length === b.length && crypto.timingSafeEqual(a,b);
 }
 
-function startScoreboardServer({ port, host, gameEvents, getActiveGames, toView, botUsername, botToken, recapRoot, control, setState, onHandFinished, onTimerChanged, getAvailablePlayers, ensurePlayerStack, getReentryPolicy, getTournamentView, authorizeHost, onTransferHost, onFinalize, onAbort }) {
+function startScoreboardServer({ port, host, gameEvents, getActiveGames, toView, botUsername, botToken, recapRoot, leagueRecapRoot, control, setState, onHandFinished, onTimerChanged, getAvailablePlayers, ensurePlayerStack, getReentryPolicy, getTournamentView, authorizeHost, onTransferHost, onFinalize, onAbort }) {
   const clients = new Map(); // boardKey -> Set<res>
   const finished = new Map(); // boardKey -> { view, at } — столы, которые уже закрыты
   const pendingSend = new Map(); // boardKey -> timeout
@@ -186,6 +187,7 @@ function startScoreboardServer({ port, host, gameEvents, getActiveGames, toView,
 
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://x');
+    if (serveLeagueRecap(leagueRecapRoot, req, res, url.pathname)) return;
     if (serveRecap(recapRoot, req, res, url.pathname)) return;
     const asset = url.pathname.startsWith(ASSET_PREFIX)
       ? url.pathname.slice(ASSET_PREFIX.length)
