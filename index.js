@@ -1921,12 +1921,10 @@ function openHost(ctx) {
     return ctx.reply('Для пульта нужны HTTPS-адрес табло и структура турнира.');
   }
   state.boardKey ||= newBoardKey();
-  const token = hands.issueLink(state);
-  state.hostActorId = ctx.from.id;
   setState(ownerId, state);
-  const url = `${boardUrl(state)}/host#${token}`;
-  return ctx.reply('Пульт турнира №' + state.gameNo + '. Ссылка даёт управление столом. Не пересылай её. Предыдущая ссылка отключена.',
-    { ...Markup.inlineKeyboard([[Markup.button.webApp('Открыть Mini App', `${boardUrl(state)}/host?mini`)], [Markup.button.url('Открыть в браузере', url)], [Markup.button.webApp('Табло игрока', `${boardUrl(state)}?mini`)]]), protect_content: true });
+  return ctx.reply('Турнир №' + state.gameNo, Markup.inlineKeyboard([
+    [Markup.button.webApp('🕹 Открыть пульт хоста', `${boardUrl(state)}/host?mini`)]
+  ]));
 }
 bot.command('host', openHost);
 bot.hears(BTN_HOST, openHost);
@@ -1936,9 +1934,13 @@ function boardButtons(state) {
   return url ? [[{ text: '📺 Табло', url }]] : [];
 }
 
-async function withBoardButtonFallback(send, state) {
+async function withBoardButtonFallback(send, state, chatId) {
   const rows = boardButtons(state);
   if (boardButtonRejected || !rows.length) return send({});
+  // Только личный закреп текущего хоста получает ключ управления.
+  if (Number(chatId) > 0 && String(chatId) === String(state.adminChatId) && state.hostKey) {
+    rows[0][0].url += '#host=' + encodeURIComponent(state.hostKey);
+  }
   try {
     return await send({ reply_markup: { inline_keyboard: rows } });
   } catch (err) {
@@ -2006,7 +2008,7 @@ async function refreshTimerIn(chatId, messageId, text, state, force = false) {
   const remember = id => timerShown.set(String(chatId), { messageId: id, text, key, at: Date.now() });
   if (messageId) {
     try {
-      await withBoardButtonFallback(extra => bot.telegram.editMessageText(chatId, messageId, undefined, text, extra), state);
+      await withBoardButtonFallback(extra => bot.telegram.editMessageText(chatId, messageId, undefined, text, extra), state, chatId);
       remember(messageId);
       return messageId;
     } catch (err) {
@@ -2020,7 +2022,7 @@ async function refreshTimerIn(chatId, messageId, text, state, force = false) {
   }
   const sent = await withBoardButtonFallback(
     extra => bot.telegram.sendMessage(chatId, text, { disable_notification: true, ...extra }),
-    state
+    state, chatId
   );
   remember(sent.message_id);
   await bot.telegram.pinChatMessage(chatId, sent.message_id, { disable_notification: true }).catch(err => {
@@ -2370,7 +2372,13 @@ function recordJoin(ownerId, state, player) {
 }
 
 const boardControl = createBoardControl({
-  playerName: id => getPlayerByTelegramId(id)?.display_name
+  playerName: id => getPlayerByTelegramId(id)?.display_name,
+  setState, getAvailablePlayers, canAddPlayer, ensurePlayerStack, recordJoin, getReentryPolicy,
+  refreshTimer: ownerId => refreshTimerMessage(ownerId, { force: true }),
+  finalize: (ownerId, state) => finalizeGame({
+    from: { id: ownerId, first_name: getPlayerByTelegramId(ownerId)?.display_name },
+    chat: { id: ownerId, type: 'private' }, telegram: bot.telegram
+  }, state, ownerId)
 });
 
 // --- передача хоста: организатор уезжает — отдаёт управление столом другому игроку этого турнира ---

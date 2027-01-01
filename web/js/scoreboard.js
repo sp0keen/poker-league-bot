@@ -850,40 +850,129 @@ function setStatus(label, pending = false) {
 
 const hostEntry = $('host-entry');
 let hostKey = new URLSearchParams(location.hash.slice(1)).get('host');
-let hostVerified = false, hostCheck = 0;
 const miniLaunch = new URLSearchParams(location.search).has('mini');
 
-function updateHostEntry() {
-  const available = !!LIVE_KEY && game?.status==='live' && hostVerified && !disconnected;
-  hostEntry.hidden = !available;
-  if (available) hostEntry.href='/t/'+LIVE_KEY+'/host'+
-    (miniLaunch && window.Telegram?.WebApp?.initData ? '?mini' : '#'+encodeURIComponent(hostKey));
+const actions = $('actions');
+const actionDialog = $('action-dialog');
+const actionChoices = $('action-choices');
+const mobileActions = matchMedia('(max-width: 700px)');
+const actionIcons = {
+  pause: lineIcon('<path d="M8 5v14M16 5v14"/>'),
+  resume: lineIcon('<path d="M6 4v16l14-8z"/>'),
+  bust: lineIcon('<circle cx="12" cy="12" r="8"/><path d="M12 1v6m0 10v6M1 12h6m10 0h6"/>'),
+  rebuy: lineIcon('<path d="M20 10a8 8 0 0 0-14-4L3 9m0-5v5h5M4 14a8 8 0 0 0 14 4l3-3m0 5v-5h-5"/>'),
+  undo: lineIcon('<path d="M9 5l-6 6 6 6M3 11h11a7 7 0 0 1 7 7"/>'),
+  join: lineIcon('<circle cx="8" cy="7" r="4"/><path d="M1 21a7 7 0 0 1 14 0M19 7v8m-4-4h8"/>')
+};
+let controlOptions = null;
+let controlPending = false;
+let controlRevision = 0;
+
+function showChoices(title, choices = []) {
+  $('action-title').textContent = title;
+  actionChoices.replaceChildren();
+  for (const [label, select] of choices) {
+    const button = document.createElement('button');
+    button.textContent = label;
+    button.onclick = select;
+    actionChoices.append(button);
+  }
+  if (!actionDialog.open) actionDialog.showModal();
 }
 
-async function refreshHostEntry() {
-  const check=++hostCheck;
-  const init=miniLaunch ? window.Telegram?.WebApp?.initData : '';
-  if (!LIVE_KEY || (!hostKey&&!init) || game?.status!=='live') {
-    hostVerified=false;
-    updateHostEntry();
+async function sendControl(request) {
+  const init = miniLaunch && window.Telegram?.WebApp?.initData;
+  const auth = init ? { 'X-Telegram-Init-Data': init } : { 'X-Board-Host': hostKey };
+  const response = await fetch(`/t/${LIVE_KEY}/control`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', ...auth }, body: JSON.stringify(request)
+  });
+  if (response.status === 403 && hostKey && !init) {
+    hostKey = null;
+    history.replaceState(history.state, '', location.pathname + location.search);
+    if (!chatName) showLoginWidget();
+  }
+  if ([401, 403, 404].includes(response.status)) return null;
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error || 'Не удалось выполнить действие');
+  return result;
+}
+
+function updateActions() {
+  const options = controlOptions;
+  const available = !!LIVE_KEY && game?.status === 'live' && !!options && !disconnected;
+  actions.hidden = !mobileActions.matches || !available;
+  hostEntry.hidden = mobileActions.matches || !available;
+  if (available) {
+    const href = '/t/' + LIVE_KEY + '/host' +
+      (miniLaunch && window.Telegram?.WebApp?.initData ? '?mini' : '#' + encodeURIComponent(hostKey));
+    hostEntry.href = $('host-mobile').href = href;
+  }
+  if (actions.hidden) {
+    actionDialog.close();
     return;
   }
-  try {
-    const headers={'Content-Type':'application/json',...(init?{'X-Telegram-Init-Data':init}:{'X-Board-Host':hostKey})};
-    const response=await fetch('/t/'+LIVE_KEY+'/control',{method:'POST',headers,body:JSON.stringify({action:'options'})});
-    if (check!==hostCheck)return;
-    hostVerified=response.ok;
-    if (response.status===403&&hostKey&&!init) {
-      hostKey=null;
-      history.replaceState(history.state,'',location.pathname+location.search);
-      if(!chatName)showLoginWidget();
-    }
-    if (hostVerified && !init) { const result=await response.json(); if(check===hostCheck)chatName=result.hostName||'Хост'; }
-  } catch {
-    if(check===hostCheck)hostVerified=false;
+  const paused = options.paused;
+  const enabled = {
+    pause: options.timer, bust: options.active?.length > 1, rebuy: options.eligible?.length,
+    undo: options.last, join: options.available?.length
+  };
+  for (const button of actions.querySelectorAll('button')) {
+    const action = button.dataset.action;
+    const resume = action === 'pause' && paused;
+    button.innerHTML = actionIcons[resume ? 'resume' : action];
+    if (action === 'pause') button.setAttribute('aria-label', resume ? 'Продолжить' : 'Пауза');
+    button.title = button.getAttribute('aria-label');
+    button.disabled = controlPending || disconnected || !enabled[action] || (paused && !resume);
   }
-  if(check===hostCheck)updateHostEntry();
 }
+
+async function refreshActions() {
+  const revision = ++controlRevision;
+  const init = miniLaunch && window.Telegram?.WebApp?.initData;
+  const options = LIVE_KEY && (hostKey || init) && game?.status === 'live'
+    ? await sendControl({ action: 'options' }).catch(() => null) : null;
+  if (revision !== controlRevision) return;
+  controlOptions = options;
+  if (options && !init) chatName = options.hostName;
+  updateActions();
+}
+
+async function runAction(action, revision, id, by) {
+  if (controlPending) return;
+  controlPending = true;
+  updateActions();
+  actionDialog.close();
+  try {
+    const result = await sendControl({ action, id, by, revision });
+    if (!result) throw new Error('Доступ к управлению закрыт');
+  } catch (error) {
+    showChoices(error.message);
+  } finally {
+    controlPending = false;
+    refreshActions();
+  }
+}
+
+actions.addEventListener('click', event => {
+  const action = event.target.closest('button')?.dataset.action;
+  if (!action || !controlOptions) return;
+  const options = controlOptions;
+  if (action === 'pause') return runAction(action, options.revision);
+  if (action === 'undo') return showChoices('Отменить последнее действие? ' + options.last,
+    [['Отменить действие', () => runAction(action, options.revision)]]);
+  const choose = player => {
+    if (action !== 'bust') return runAction(action, options.revision, player.id);
+    const choices = options.active.filter(p => p.id !== player.id)
+      .map(p => [p.name, () => runAction(action, options.revision, player.id, p.id)]);
+    choices.push(['Без knockout', () => runAction(action, options.revision, player.id, null)]);
+    showChoices('Кто выбил ' + player.name + '?', choices);
+  };
+  const list = { bust: options.active, rebuy: options.eligible, join: options.available }[action];
+  showChoices({ bust: 'Кто выбыл?', rebuy: 'Кто возвращается?', join: 'Кого добавить?' }[action],
+    list.map(p => [p.name, () => choose(p)]));
+});
+$('action-close').onclick = () => actionDialog.close();
+mobileActions.addEventListener('change', updateActions);
 
 function receive(data) {
   if (disconnected) {
@@ -895,7 +984,7 @@ function receive(data) {
   if (data.serverNow) clockOffset = data.serverNow - Date.now();
   if (Number.isFinite(data.viewers)) $('viewer-count').textContent = data.viewers;
   render(data);
-  refreshHostEntry();
+  refreshActions();
 }
 
 /* ============ чат зрителей ============ */
@@ -935,7 +1024,7 @@ async function authorizeMiniBoard() {
     if(!response.ok)throw Error('Авторизация не прошла');
     const data=await response.json();chatName=data.name||'Зритель';
     try{localStorage.setItem('board-auth-name-v1',chatName);}catch{};
-    $('auth-gate').hidden=true;$('stage').inert=false;if(game)render(game);refreshHostEntry();
+    $('auth-gate').hidden=true;$('stage').inert=false;if(game)render(game);refreshActions();
   }catch{chatName='';showLoginWidget();}
 }
 if(LIVE_KEY&&new URLSearchParams(location.search).has('mini')){
@@ -997,7 +1086,7 @@ if (LIVE_KEY) {
   const src = new EventSource(`/t/${LIVE_KEY}/stream`);
   src.addEventListener('error', () => {
     disconnected = true;
-    updateHostEntry();
+    updateActions();
     setStatus('Нет связи', true);
   });
   src.addEventListener('state', e => receive(JSON.parse(e.data)));
@@ -1012,7 +1101,7 @@ if (LIVE_KEY) {
     }
   }
   render(demo);
-  refreshHostEntry();
+  refreshActions();
   // демо: → — следующий уровень, B — knockout, R — re-entry, P — пауза
   addEventListener('keydown', e => {
     if (e.target === $('chat-input') || game.status === 'finished') return;
@@ -1025,7 +1114,7 @@ if (LIVE_KEY) {
         g.timer.pausedRemainingMs = null;
       }
       render(g);
-      return refreshHostEntry();
+      return refreshActions();
     }
     if (g.timer.pausedRemainingMs != null) return;
     if (e.key === 'ArrowRight') return demoNextLevel(g);

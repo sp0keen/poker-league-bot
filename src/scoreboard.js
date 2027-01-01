@@ -292,7 +292,10 @@ function startScoreboardServer({ port, host, gameEvents, getActiveGames, toView,
         const table = findActive(key);
         if (!table) return respond(404, {});
         if (!resolveHost(table,req.headers['x-board-host'],req.headers['x-telegram-init-data'])) return respond(403,{});
-        if (input?.action !== 'options') return respond(405,{error:'Открой пульт хоста для управления турниром.'});
+        if (input?.action !== 'options' && (
+          !['pause', 'bust', 'undo', 'join', 'rebuy'].includes(input?.action) ||
+          typeof input.revision !== 'string'
+        )) return respond(405, {});
         const result = await control(table, input);
         if (!result) return respond(403, {});
         respond(result.error ? 409 : 200, result);
