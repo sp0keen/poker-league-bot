@@ -1083,6 +1083,13 @@
         inset:auto; translate:none; transform:translate(-50%,-50%); left:var(--x); top:var(--y);
         padding:3px; border-radius:13px;
       }
+      .seat.physical:active:not(:disabled) { transform:translate(-50%,-50%); }
+      .setup .seat.physical:not(.empty):not(:disabled) { touch-action:none; cursor:grab; }
+      .setup .seat.physical.dragging {
+        z-index:20; pointer-events:none; opacity:.88; cursor:grabbing;
+        transform:translate(calc(-50% + var(--dx)),calc(-50% + var(--dy)));
+      }
+      .setup .seat.physical.drop-target { outline:3px solid var(--mint); outline-offset:2px; }
       .seat.physical .name { font-size:clamp(12px,4.0cqw,16px); }
       .seat.physical .stack { font-size:clamp(11px,3.6cqw,16px); }
       .seat.physical .bet { bottom:auto; top:calc(100% - 1px); font-size:12px; line-height:17px;
@@ -1100,6 +1107,10 @@
       .setup-center strong { font-size:clamp(19px,6cqw,27px); display:block }
       .setup-center small {color:#c3dfd1;}
       .setup .setup-actions { display:grid;gap:8px; }
+      @media (max-width:849px), (max-height:549px) {
+        #app.setup { grid-template-rows:auto minmax(198px,1fr) clamp(220px,34dvh,290px); }
+        .setup #panel { overflow-y:auto; align-content:start; padding-top:6px; }
+      }
       .setup .setup-actions p { margin:2px 0; }
       .setup .row button { flex:1; min-width:0; }
       .setup .setup-actions .wide { margin:0; }
@@ -2063,7 +2074,52 @@
         if (!blocked && e.target === $('sheet') && e.clientY < $('sheet').getBoundingClientRect().top) closeSheet();
       });
       let suppressTap = false;
-      let touchButton = null;
+      let touchButton = null, seatDrag = null;
+
+      function clearSeatDrag() {
+        if (!seatDrag) return;
+        const { button, target, id } = seatDrag;
+        seatDrag = null;
+        target?.classList.remove('drop-target');
+        button.classList.remove('dragging');
+        button.style.removeProperty('--dx');
+        button.style.removeProperty('--dy');
+        if (button.hasPointerCapture(id)) button.releasePointerCapture(id);
+      }
+
+      function trackSeatDrag(e) {
+        const drag = seatDrag;
+        if (drag?.id !== e.pointerId) return;
+        const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+        if (!drag.moved && Math.hypot(dx, dy) < 8) return;
+        drag.moved = true;
+        drag.button.classList.add('dragging');
+        drag.button.style.setProperty('--dx', dx + 'px');
+        drag.button.style.setProperty('--dy', dy + 'px');
+        const target = document.elementFromPoint(e.clientX, e.clientY)?.closest('.seat.physical[data-a^="setupSeat:"]');
+        if (target !== drag.target) {
+          drag.target?.classList.remove('drop-target');
+          drag.target = target;
+          target?.classList.add('drop-target');
+        }
+      }
+
+      function finishSeatDrag(e) {
+        trackSeatDrag(e);
+        const { button, target, moved } = seatDrag;
+        clearSeatDrag();
+        suppressTap = true;
+        if (!button.isConnected || waiting || blocked || hand || guest) return;
+        if (!moved) return action(button.dataset.a);
+        if (!target || target === button || target.disabled) return;
+        setupSelected = Number(button.dataset.a.split(':')[1]);
+        action(target.dataset.a);
+      }
+
+      document.addEventListener('pointermove', trackSeatDrag);
+      document.addEventListener('lostpointercapture', e => {
+        if (seatDrag?.id === e.pointerId) clearSeatDrag();
+      });
       document.addEventListener('click', (e) => {
         if (suppressTap && e.detail) {
           suppressTap = false;
@@ -2083,10 +2139,15 @@
       }
       document.addEventListener('pointerdown', (e) => {
         suppressTap = false;
-        if (waiting || blocked || e.button !== 0 || !e.isPrimary || gesture) return;
+        if (waiting || blocked || e.button !== 0 || !e.isPrimary || gesture || seatDrag) return;
         const zone = e.target.closest('#pad,.allin');
         if (!zone) {
           const button = e.target.closest('button[data-a]');
+          if (button?.matches('.seat.physical[data-a^="setupSeat:"]:not(.empty):not(:disabled)') && !guest && !hand && !seatDrag) {
+            seatDrag = { id:e.pointerId, x:e.clientX, y:e.clientY, button, moved:false };
+            button.setPointerCapture(e.pointerId);
+            return;
+          }
           if (e.pointerType !== 'mouse' && button && !button.disabled)
             touchButton = {id:e.pointerId,x:e.clientX,y:e.clientY,button};
           return;
@@ -2150,9 +2211,13 @@
         }
       }
       document.addEventListener('pointermove', track);
-      document.addEventListener('pointercancel', () => { touchButton=null;clearGesture(); });
-      window.addEventListener('blur', () => { touchButton=null;clearGesture(); });
+      document.addEventListener('pointercancel', e => {
+        if (seatDrag?.id === e.pointerId) clearSeatDrag();
+        touchButton=null;clearGesture();
+      });
+      window.addEventListener('blur', () => { clearSeatDrag();touchButton=null;clearGesture(); });
       document.addEventListener('pointerup', (e) => {
+        if (seatDrag?.id === e.pointerId) return finishSeatDrag(e);
         if (touchButton?.id === e.pointerId) {
           const t=touchButton;
           touchButton=null;
@@ -2176,12 +2241,12 @@
       // any in-flight move. A stale write still fails the server revision check.
       let checkingTimer = false;
       setInterval(async () => {
-        if (!table || waiting || saving || blocked || checkingTimer || document.hidden) return;
+        if (!table || waiting || saving || blocked || checkingTimer || document.hidden || seatDrag) return;
         checkingTimer = true;
         const before = table.revision;
         try {
           const fresh = await request({type:'read'});
-          if (waiting || saving || blocked || table.revision !== before) return;
+          if (waiting || saving || blocked || seatDrag || table.revision !== before) return;
           if ((fresh.timer?.pausedRemainingMs != null) !== paused()) await command('read');
           else if (fresh.revision === before) { table.timer = fresh.timer; clock(); }
           else if (hand && fresh.hand && fresh.movesRevision === table.movesRevision) {
@@ -2189,7 +2254,7 @@
             if (!$('sheet').open) render();
             else clock();
           }
-          else if (!hand && !setupSelected && !guest && !$('sheet').open) await command('read');
+          else if (!hand && setupSelected === null && !guest && !$('sheet').open && seats.every((id,i) => id === table.seats[i]) && dealer === (table.dealer || order.find(id => !table.busted.includes(id)))) await command('read');
         } catch {} finally { checkingTimer = false; }
       }, 3000);
       function openPanel(){

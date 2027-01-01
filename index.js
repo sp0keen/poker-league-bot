@@ -634,7 +634,7 @@ bot.hears(BTN_ACTIVE_GAMES, async ctx => {
       if (only.ownerId === ctx.from.id) return showRichPanel(ctx, statusHtml(only.state), gameRows(only.state));
       addTimerWatcher(only.ownerId, ctx.chat.id);
       return showRichPanelInline(ctx, statusHtml(only.state), [
-        ...boardButtons(only.state,ctx.chat.type==='private'),
+        ...boardButtons(only.state),
         [{ text: '📋 Правила турнира', callback_data: `ag:rules:${only.ownerId}` }],
         [{ text: '⬅️ Главное меню', callback_data: 'hist:menu' }]
       ]);
@@ -689,7 +689,7 @@ bot.action(/^ag:view:(\d+)$/, ctx => {
   if (!state) return showPanel(ctx, 'Этот стол уже закрыт.', replyKb(menuRows(ctx)));
   addTimerWatcher(ownerId, ctx.chat.id);
   showRichPanelInline(ctx, statusHtml(state), [
-    ...boardButtons(state,ctx.chat.type==='private'),
+    ...boardButtons(state),
     [{ text: '📋 Правила турнира', callback_data: `ag:rules:${ownerId}` }],
     [{ text: '⬅️ Главное меню', callback_data: 'hist:menu' }]
   ]);
@@ -1931,26 +1931,18 @@ function openHost(ctx) {
 bot.command('host', openHost);
 bot.hears(BTN_HOST, openHost);
 
-function boardButtons(state, privateChat, includeMini = true) {
-  const url=boardUrl(state);
-  if(!url)return [];
-  return [[{text:'📺 Табло',url}, ...(privateChat&&includeMini&&url.startsWith('https://')?[{text:'Табло Mini App',web_app:{url:url+'?mini'}}]:[])]];
-}
-function timerExtra(state, chatId, includeMini = true) {
-  if(boardButtonRejected)return {};
-  const rows=boardButtons(state,Number(chatId)>0,includeMini);
-  if (state.hostKey && Number(chatId)>0 && String(chatId)===String(state.adminChatId) && rows.length) rows[0][0].url += '#host='+state.hostKey;
-  return rows.length?{reply_markup:{inline_keyboard:rows}}:{};
+function boardButtons(state) {
+  const url = boardUrl(state);
+  return url ? [[{ text: '📺 Табло', url }]] : [];
 }
 
-async function withBoardButtonFallback(send, state, chatId) {
+async function withBoardButtonFallback(send, state) {
+  const rows = boardButtons(state);
+  if (boardButtonRejected || !rows.length) return send({});
   try {
-    return await send(timerExtra(state,chatId));
+    return await send({ reply_markup: { inline_keyboard: rows } });
   } catch (err) {
-    if (boardButtonRejected || !/url|button/i.test(err.message) || !boardUrl(state)) throw err;
-    if(Number(chatId)>0) {
-      try{return await send(timerExtra(state,chatId,false));}catch(e){if(!/url|button/i.test(e.message))throw e;}
-    }
+    if (!/url|button/i.test(err.message)) throw err;
     boardButtonRejected = true;
     console.error(`Telegram rejected scoreboard button (${boardUrl(state)}): ${err.message}`);
     return send({});
@@ -2014,7 +2006,7 @@ async function refreshTimerIn(chatId, messageId, text, state, force = false) {
   const remember = id => timerShown.set(String(chatId), { messageId: id, text, key, at: Date.now() });
   if (messageId) {
     try {
-      await withBoardButtonFallback(extra => bot.telegram.editMessageText(chatId, messageId, undefined, text, extra), state, chatId);
+      await withBoardButtonFallback(extra => bot.telegram.editMessageText(chatId, messageId, undefined, text, extra), state);
       remember(messageId);
       return messageId;
     } catch (err) {
@@ -2028,7 +2020,7 @@ async function refreshTimerIn(chatId, messageId, text, state, force = false) {
   }
   const sent = await withBoardButtonFallback(
     extra => bot.telegram.sendMessage(chatId, text, { disable_notification: true, ...extra }),
-    state, chatId
+    state
   );
   remember(sent.message_id);
   await bot.telegram.pinChatMessage(chatId, sent.message_id, { disable_notification: true }).catch(err => {
