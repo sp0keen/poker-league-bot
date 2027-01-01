@@ -57,6 +57,14 @@ jobs:
             npm install --omit=dev
             node --check index.js
             systemctl restart poker-bot
-            sleep 2
-            systemctl is-active poker-bot
+            for attempt in 1 2 3 4 5 6; do
+              sleep 5
+              if systemctl is-active --quiet poker-bot; then
+                sleep 5
+                if systemctl is-active poker-bot; then exit 0; fi
+              fi
+            done
+            systemctl show poker-bot -p ActiveState -p SubState -p ExecMainStatus -p NRestarts
+            journalctl -u poker-bot -n 40 --no-pager -o cat | grep -E "^(ReferenceError|TypeError|SyntaxError|Error: (Cannot find module|listen)|    at .*index.js:)" | cut -c1-120 || true
+            exit 1
           '
