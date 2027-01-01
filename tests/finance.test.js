@@ -25,11 +25,11 @@ function fixture() {
   return mod.exports;
 }
 
-function addGame(api, { id, stack = 2000, buyIn = 0, rebuys = [0, 0, 0, 0, 0, 0] }) {
+function addGame(api, { id, date = new Date().toISOString(), stack = 2000, buyIn = 0, rebuys = [0, 0, 0, 0, 0, 0] }) {
   const players = Object.fromEntries(rebuys.map((_, i) => [i + 1, `Игрок ${i + 1}`]));
   Object.entries(players).forEach(([id, name]) => api.registerPlayer(Number(id), null, name));
   api.saveGameResults({
-    gameId: id, date: new Date().toISOString(), players, chipStack: stack, buyIn, log: []
+    gameId: id, date, players, chipStack: stack, buyIn, log: []
   }, rebuys.map((rebuys, i) => ({
     telegramId: i + 1, name: players[i + 1], place: i + 1, rebuys, knockouts: 0, placementPts: 0, total: 0
   })), rebuys.length);
@@ -119,4 +119,29 @@ test('rating ROI matches profiles, sorts negative returns above missing ROI, and
     const freeOnly = api.getRatingPage('roiRub', 0, 20).find(p => p.telegram_id === 7);
     assert.equal(freeOnly.roiRub, null);
   } finally { api.closeDatabase(); }
+});
+
+test('Moscow midnight starts a new season and preserves the previous results', () => {
+  const api = fixture();
+  try {
+    const before = '2026-12-31T20:59:59Z';
+    const after = '2026-12-31T21:00:00Z';
+    assert.equal(api.seasonYear(before), 2026);
+    assert.equal(api.seasonYear(after), 2027);
+    addGame(api, { id: 'old', date: before, buyIn: 100, rebuys: [1, 0, 0, 0] });
+    assert.deepEqual(api.getRatingPage('points', 0, 10, 2027), []);
+    assert.equal(api.getTitleHolders(2027).podium.length, 0);
+    addGame(api, { id: 'new', date: after });
+    const old = api.getRatingPage('wins', 0, 10, 2026)[0];
+    const current = api.getRatingPage('points', 0, 10, 2027)[0];
+    assert.equal(old.rebuys, 1);
+    assert.equal(old.rub, 200);
+    assert.equal(current.rebuys, 0);
+    assert.equal(current.roiRub, null);
+    assert.equal(api.getPlayerAdvancedStats(1, 2027).games, 1);
+    assert.equal(api.getPlayerBestGame(1, 2026).game_id, 'old');
+    assert.equal(api.getRatingPage('points', 0, 10)[0].games, 2);
+  } finally {
+    api.closeDatabase();
+  }
 });

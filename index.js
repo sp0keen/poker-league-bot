@@ -8,15 +8,11 @@ const {
   getAllPlayers,
   getPlayerByTelegramId,
   saveGameResults,
-  getRatingCount,
+  seasonYear,
+  seasonYears,
   getRatingPage,
-  getPlayerRank,
   getPlayerAdvancedStats,
   getPlayerBestGame,
-  getPlayerWinnings,
-  getPlayerInvested,
-  getPlayerChipsWinnings,
-  getPlayerChipsInvested,
   prizeForPlace,
   NOMINAL_CHIP_STACK,
   getPlayerGamesCount,
@@ -468,7 +464,7 @@ function titlesReferenceHtml() {
   ).join('');
   return (
     levelsReferenceHtml() +
-    `<h2>🏅 Титулы</h2>` +
+    `<h2>🏅 Титулы сезона ${seasonYear()}</h2>` +
     `<p><i>Титулы не выдаются навсегда — это живой рейтинг лидеров лиги прямо сейчас, он пересчитывается заново после каждой сыгранной игры.</i></p>` +
     titleRows +
     `<h2>🎖 Достижения</h2>` +
@@ -2733,13 +2729,24 @@ function ratingColumnsForMode(mode) {
   return [selected, ...cols];
 }
 
-function showRatingPage(ctx, mode, page) {
+function seasonButtons(selected, callback) {
+  const buttons = [0, ...seasonYears()].map(year => ({
+    ...Markup.button.callback(year ? String(year) : 'Общий', callback(year)),
+    ...(selected === year ? { style: 'success' } : {})
+  }));
+  const rows = [];
+  while (buttons.length) rows.push(buttons.splice(0, 3));
+  return rows;
+}
+
+function showRatingPage(ctx, mode, page, season = seasonYear()) {
   // Кнопки в старых сообщениях с рейтингом тоже открывают новые показатели.
   mode = { winningsChips: 'roiChips', winningsRub: 'roiRub' }[mode] || mode;
-  const total = getRatingCount();
-  if (!total) return showPanel(ctx, 'Пока никто не зарегистрирован.', replyKb(menuRows(ctx)));
-
-  const rows = getRatingPage(mode, page * RATING_PAGE_SIZE, RATING_PAGE_SIZE);
+  const rating = getRatingPage(mode, 0, -1, season);
+  const total = rating.length;
+  page = Math.min(page, Math.max(0, Math.ceil(total / RATING_PAGE_SIZE) - 1));
+  const rows = rating.slice(page * RATING_PAGE_SIZE, (page + 1) * RATING_PAGE_SIZE);
+  const period = season ? `Сезон ${season}` : 'За всё время';
   const cols = ratingColumnsForMode(mode);
   const holdersIndex = titleHoldersIndex(getTitleHolders());
 
@@ -2747,19 +2754,19 @@ function showRatingPage(ctx, mode, page) {
     .map((r, i) => {
       const idx = page * RATING_PAGE_SIZE + i;
       const medal = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : String(idx + 1);
-      const title = pickBadgeTitle(r.telegram_id, holdersIndex);
+      const title = season === seasonYear() ? pickBadgeTitle(r.telegram_id, holdersIndex) : null;
       const cells =
-        `<td>${medal}</td><td>${levelBadgeShort(r.total_points)} ${playerLink(r.telegram_id, r.display_name)}${title ? ' ' + title.emoji : ''}</td>` +
+        `<td>${medal}</td><td>${levelBadgeShort(r.careerPoints)} ${playerLink(r.telegram_id, r.display_name)}${title ? ' ' + title.emoji : ''}</td>` +
         cols.map((c, i2) => `<td>${i2 === 0 ? `<b>${c.get(r)}</b>` : c.get(r)}</td>`).join('');
       return `<tr>${cells}</tr>`;
     })
     .join('');
   const headerCells = `<th>#</th><th>Игрок</th>` + cols.map(c => `<th>${c.label}</th>`).join('');
-  const html = `<table><tr>${headerCells}</tr>${body}</table>`;
+  const html = `<h2>${period}</h2>` + (total ? `<table><tr>${headerCells}</tr>${body}</table>` : '<p>Пока нет игр.</p>');
 
   // выбранный режим подсвечивается зелёным (style: 'success' — Bot API 10.x)
   const modeBtn = (key, label) => {
-    const btn = Markup.button.callback(label, `rat:${key}:0`);
+    const btn = Markup.button.callback(label, `rat:${key}:0:${season}`);
     return mode === key ? { ...btn, style: 'success' } : btn;
   };
   const modeRows = [
@@ -2769,11 +2776,12 @@ function showRatingPage(ctx, mode, page) {
   ];
 
   const nav = [];
-  if (page > 0) nav.push(Markup.button.callback('◀️ Пред.', `rat:${mode}:${page - 1}`));
-  if ((page + 1) * RATING_PAGE_SIZE < total) nav.push(Markup.button.callback('След. ▶️', `rat:${mode}:${page + 1}`));
+  if (page > 0) nav.push(Markup.button.callback('◀️ Пред.', `rat:${mode}:${page - 1}:${season}`));
+  if ((page + 1) * RATING_PAGE_SIZE < total) nav.push(Markup.button.callback('След. ▶️', `rat:${mode}:${page + 1}:${season}`));
 
   const rows_ = [...modeRows];
   if (nav.length) rows_.push(nav);
+  rows_.push(...seasonButtons(season, year => `rat:${mode}:0:${year}`));
   rows_.push([Markup.button.callback('⬅️ Главное меню', 'hist:menu')]);
 
   showRichPanelInline(ctx, html, rows_);
@@ -2781,20 +2789,27 @@ function showRatingPage(ctx, mode, page) {
 
 bot.command('rating', ctx => showRatingPage(ctx, 'points', 0));
 bot.hears(BTN_RATING, ctx => showRatingPage(ctx, 'points', 0));
-bot.action(/^rat:(points|wins|knockouts|avgPoints|roiChips|roiRub|winningsChips|winningsRub):(\d+)$/, ctx => {
+bot.action(/^rat:(points|wins|knockouts|avgPoints|roiChips|roiRub|winningsChips|winningsRub):(\d+)(?::(\d+))?$/, ctx => {
   ctx.answerCbQuery();
-  showRatingPage(ctx, ctx.match[1], Number(ctx.match[2]));
+  showRatingPage(ctx, ctx.match[1], Number(ctx.match[2]), Number(ctx.match[3] ?? seasonYear()));
 });
 
 // таблица метрик без заголовка — используется и в /me (без имени), и в чужом профиле (с именем)
-function statsBodyHtml(p) {
-  const { rank, total } = getPlayerRank(p.telegram_id);
-  const adv = getPlayerAdvancedStats(p.telegram_id);
-  const winrate = p.games ? Math.round((100 * p.wins) / p.games) : 0;
-  const itmRate = p.games ? Math.round((100 * (adv.itm || 0)) / p.games) : 0;
+function statsBodyHtml(p, season = seasonYear()) {
+  const mixed = season === seasonYear();
+  const rating = getRatingPage('points', 0, -1, season);
+  const index = rating.findIndex(row => row.telegram_id === p.telegram_id);
+  const rank = index < 0 ? '—' : `${index + 1}/${rating.length}`;
+  const stats = rating[index] || {};
+  const adv = getPlayerAdvancedStats(p.telegram_id, season);
+  const career = mixed ? getPlayerAdvancedStats(p.telegram_id) : adv;
+  const games = mixed ? p.games : adv.games;
+  const wins = mixed ? p.wins : stats.wins || 0;
+  const winrate = games ? Math.round((100 * wins) / games) : 0;
+  const itmRate = games ? Math.round((100 * (career.itm || 0)) / games) : 0;
   const avgPlace = adv.avg_place ? adv.avg_place.toFixed(1) : '—';
   const avgPoints = adv.avg_points != null ? String(Math.round(adv.avg_points * 10) / 10) : '—';
-  const bestGameRow = getPlayerBestGame(p.telegram_id);
+  const bestGameRow = getPlayerBestGame(p.telegram_id, mixed ? 0 : season);
   const bestGame = bestGameRow
     ? `<a href="https://t.me/${BOT_USERNAME}?start=game_${bestGameRow.game_id}">${bestGameRow.total_points} очк.</a>`
     : '—';
@@ -2802,23 +2817,23 @@ function statsBodyHtml(p) {
   const signed = v => `${v > 0 ? '+' : ''}${v}`;
 
   // рубли — только платные игры, реальный бай-ин
-  const winnings = getPlayerWinnings(p.telegram_id);
-  const invested = getPlayerInvested(p.telegram_id);
+  const winnings = stats.winningsRub || 0;
+  const invested = stats.rub || 0;
   const rubResult = financialResult(winnings, invested);
 
   // Фишки — все игры, каждый вход и ре-энтри стоит сохранённый стек конкретного турнира.
-  const chipsWinnings = getPlayerChipsWinnings(p.telegram_id);
-  const chipsInvested = getPlayerChipsInvested(p.telegram_id);
+  const chipsWinnings = stats.winningsChips || 0;
+  const chipsInvested = stats.chips || 0;
   const chipsResult = financialResult(chipsWinnings, chipsInvested);
 
-  const h2h = getHeadToHead(p.telegram_id);
+  const h2h = getHeadToHead(p.telegram_id, season);
 
   const groups = [
-    [['📈 Место', `${rank}/${total}`], ['💯 Очков', p.total_points]],
-    [['🥇 Побед', `${p.wins} (${winrate}%)`], ['🎮 Игр', p.games], ['💵 В призовых', `${adv.itm || 0} (${itmRate}%)`]],
-    [['🆓 Бесплатных', adv.free_games || 0], ['💵 Платных', adv.paid_games || 0]],
+    [['📈 Место', rank], ['💯 Очков', stats.total_points || 0]],
+    [['🥇 Побед', `${wins} (${winrate}%)`], ['🎮 Игр', games], ['💵 В призовых', `${career.itm || 0} (${itmRate}%)`]],
+    [['🆓 Бесплатных', career.free_games || 0], ['💵 Платных', career.paid_games || 0]],
     [['🎯 Средний балл', avgPoints], ['📊 Среднее место', avgPlace], ['🏆 Лучший результат', bestGame]],
-    [['🔫 Knockouts', p.knockouts], ['💸 Re-entry', p.rebuys]],
+    [['🔫 Knockouts', stats.knockouts || 0], ['💸 Re-entry', stats.rebuys || 0]],
     [
       ['😈 Заклятый враг', h2h.nemesis ? esc(h2h.nemesis.name) : '—'],
       ['🎯 Личная жертва', h2h.victim ? esc(h2h.victim.name) : '—']
@@ -2837,14 +2852,21 @@ function statsBodyHtml(p) {
     ]
   ];
 
+  if (mixed) {
+    groups[1].forEach(row => row[0] += ' за всё время');
+    groups[2].forEach(row => row[0] += ' за всё время');
+    groups[3][2][0] += ' за всё время';
+  }
+  const last = mixed ? getRatingPage('points', 0, -1).find(row => row.telegram_id === p.telegram_id) : stats;
+  groups[3].push([mixed ? 'Последний результат за всё время' : 'Последний результат', lastResultLabel(last || {})]);
   const SPACER = '<tr><td colspan="2"></td></tr>';
   const body = groups
     .map(rows => rows.map(([label, value]) => `<tr><td>${label}</td><td align="center"><b>${value}</b></td></tr>`).join(''))
     .join(SPACER);
 
-  const titlesLine = titlesLineHtml(p.telegram_id, titleHoldersIndex(getTitleHolders()));
+  const titlesLine = mixed ? titlesLineHtml(p.telegram_id, titleHoldersIndex(getTitleHolders())) : "";
   const achievementsLine = achievementsLineHtml(p.telegram_id);
-  return levelBadgeHtml(p.total_points) + titlesLine + achievementsLine + `<table>${body}</table>`;
+  return levelBadgeHtml(p.total_points) + `<p>Очки за всё время: ${p.total_points}</p>` + titlesLine + achievementsLine + `<h2>${season ? "Сезон " + season : "За всё время"}</h2><table>${body}</table>`;
 }
 
 function meHtml(ctx) {
@@ -2854,6 +2876,7 @@ function meHtml(ctx) {
 }
 function sendMe(ctx) {
   showRichPanelInline(ctx, meHtml(ctx), [
+    ...profilePeriods(ctx.from.id, seasonYear()),
     [Markup.button.callback('🏅 Уровни, титулы и достижения', 'titles:ref')],
     [Markup.button.callback('⬅️ Главное меню', 'hist:menu')]
   ]);
@@ -2862,20 +2885,31 @@ bot.command('me', sendMe);
 bot.hears(BTN_ME, sendMe);
 
 // профиль другого игрока — открывается по клику на его имя в таблице (рейтинг/протокол)
-function otherPlayerStatsHtml(telegramId) {
+function profilePeriods(id, season) {
+  return seasonButtons(season, year => `stats:${id}:${year}`);
+}
+
+bot.action(/^stats:(\d+):(\d+)$/, ctx => {
+  ctx.answerCbQuery();
+  showPlayerProfile(ctx, Number(ctx.match[1]), Number(ctx.match[2]));
+});
+
+function otherPlayerStatsHtml(telegramId, season) {
   const p = getPlayerByTelegramId(telegramId);
   if (!p) return '<p>Игрок не найден.</p>';
-  return `<h2>👤 ${esc(p.display_name)}</h2>` + statsBodyHtml(p);
+  return `<h2>👤 ${esc(p.display_name)}</h2>` + statsBodyHtml(p, season);
 }
 
 // у админа под чужим профилем — кнопки управления этим игроком
-function showPlayerProfile(ctx, telegramId) {
-  const html = otherPlayerStatsHtml(telegramId);
+function showPlayerProfile(ctx, telegramId, season = seasonYear()) {
+  const html = otherPlayerStatsHtml(telegramId, season);
+  const periods = profilePeriods(telegramId, season);
   const titleBtn = Markup.button.callback('🏅 Уровни, титулы и достижения', 'titles:ref');
   if (!isAdmin(ctx)) {
-    return showRichPanelInline(ctx, html, [[titleBtn], [Markup.button.callback('⬅️ Главное меню', 'hist:menu')]]);
+    return showRichPanelInline(ctx, html, [...periods, [titleBtn], [Markup.button.callback('⬅️ Главное меню', 'hist:menu')]]);
   }
   const rows = [
+    ...periods,
     [titleBtn],
     [Markup.button.callback('♻️ Сбросить статистику', `pr:${telegramId}`)],
     [Markup.button.callback('🗑 Удалить игрока', `pd:${telegramId}`)],
@@ -3259,7 +3293,7 @@ bot.action('restore:cancel', ctx => {
 
 bot.command('help', ctx => {
   const lines = [
-    `📊 /rating — общий рейтинг`,
+    `📊 /rating — рейтинг сезона и за всё время`,
     `👤 /me — моя статистика`,
     `📜 /history — мои последние игры`
   ];

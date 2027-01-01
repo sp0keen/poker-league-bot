@@ -125,12 +125,12 @@ function saveGameResults(state, results, N) {
     WHERE telegram_id = @telegramId
   `);
 
-  const rankSnapshot = db.prepare('SELECT telegram_id FROM players ORDER BY total_points DESC, registered_at ASC');
+  const rankSnapshot = () => getRatingPage('points', 0, -1, seasonYear(state.date));
   const updateRank = db.prepare('UPDATE results SET rank_before = ?, rank_after = ? WHERE game_id = ? AND telegram_id = ?');
 
   const tx = db.transaction(() => {
     const rankBefore = {};
-    rankSnapshot.all().forEach((p, i) => {
+    rankSnapshot().forEach((p, i) => {
       rankBefore[p.telegram_id] = i + 1;
     });
 
@@ -158,7 +158,7 @@ function saveGameResults(state, results, N) {
 
     // застывший снимок мест до/после — считается один раз здесь и больше не пересчитывается
     const rankAfter = {};
-    rankSnapshot.all().forEach((p, i) => {
+    rankSnapshot().forEach((p, i) => {
       rankAfter[p.telegram_id] = i + 1;
     });
     results.forEach(r => {
@@ -184,9 +184,9 @@ function getRatingCount() {
 }
 
 const RATING_ORDER_COL = {
-  points: 'p.total_points',
-  wins: 'p.wins',
-  knockouts: 'p.knockouts',
+  points: 'total_points',
+  wins: 'wins',
+  knockouts: 'knockouts',
   winningsChips: 'winningsChips',
   winningsRub: 'winningsRub',
   roiChips: 'roiChips',
@@ -196,16 +196,35 @@ const RATING_ORDER_COL = {
 
 // Одна таблица со всеми метриками сразу, включая ROI от суммарных затрат.
 // столбцы везде одни и те же, меняется только порядок сортировки
-function getRatingPage(mode, offset, limit) {
+const GAME_YEAR = "CAST(strftime('%Y', date, '+03:00') AS INTEGER)";
+function seasonYear(date = 'now') {
+  return db.prepare(`SELECT ${GAME_YEAR} AS year FROM (SELECT ? AS date)`).get(date).year;
+}
+
+function seasonYears() {
+  const years = db.prepare(`SELECT DISTINCT ${GAME_YEAR} AS year FROM games ORDER BY year DESC`).all();
+  return [...new Set([seasonYear(), ...years.map(row => row.year)])];
+}
+
+function getRatingPage(mode, offset, limit, season = 0) {
   const orderCol = RATING_ORDER_COL[mode] || RATING_ORDER_COL.points;
   return db.prepare(`
-    WITH game_banks AS (
+    WITH season_results AS (
+      SELECT r.* FROM results r JOIN games g ON g.id = r.game_id
+      WHERE ? = 0 OR ${GAME_YEAR} = ?
+    ),
+    totals AS (
+      SELECT telegram_id, COUNT(*) AS games, SUM(total_points) AS points,
+             SUM(place = 1) AS seasonWins, SUM(knockouts) AS seasonKnockouts, SUM(rebuys) AS rebuys
+      FROM season_results GROUP BY telegram_id
+    ),
+    game_banks AS (
       SELECT r.game_id AS game_id,
              SUM(g.chip_stack * (1 + r.rebuys)) AS chip_bank,
              SUM(g.buy_in * (1 + r.rebuys)) AS rub_bank,
              MAX(g.buy_in) AS buy_in,
              COUNT(*) AS n
-      FROM results r
+      FROM season_results r
       JOIN games g ON g.id = r.game_id
       GROUP BY r.game_id
     ),
@@ -216,7 +235,7 @@ function getRatingPage(mode, offset, limit) {
                THEN prize_for_place(res.place, gb.rub_bank, gb.n)
                ELSE 0
              END AS rub_prize
-      FROM results res
+      FROM season_results res
       JOIN game_banks gb ON gb.game_id = res.game_id
       WHERE res.place <= 3
     ),
@@ -229,7 +248,7 @@ function getRatingPage(mode, offset, limit) {
       SELECT r.telegram_id,
              SUM(g.chip_stack * (1 + r.rebuys)) AS chips,
              SUM(g.buy_in * (1 + r.rebuys)) AS rub
-      FROM results r
+      FROM season_results r
       JOIN games g ON g.id = r.game_id
       GROUP BY r.telegram_id
     ),
@@ -237,17 +256,20 @@ function getRatingPage(mode, offset, limit) {
       SELECT telegram_id, total_points AS lastResult FROM (
         SELECT res.telegram_id, res.total_points,
                ROW_NUMBER() OVER (PARTITION BY res.telegram_id ORDER BY g.date DESC) AS rn
-        FROM results res
+        FROM season_results res
         JOIN games g ON g.id = res.game_id
       )
       WHERE rn = 1
     ),
     avg_points AS (
       SELECT telegram_id, AVG(total_points) AS avgPoints
-      FROM results
+      FROM season_results
       GROUP BY telegram_id
     )
-    SELECT p.telegram_id, p.display_name, p.games, p.total_points, p.wins, p.knockouts, p.rebuys,
+    SELECT p.telegram_id, p.display_name, p.total_points AS careerPoints,
+           ${season ? 't.games, t.points AS total_points, t.seasonWins AS wins, t.seasonKnockouts AS knockouts, t.rebuys' :
+             'p.games, p.total_points, p.wins, p.knockouts, p.rebuys'},
+           COALESCE(inv.chips, 0) AS chips, COALESCE(inv.rub, 0) AS rub,
            COALESCE(pr.winningsChips, 0) AS winningsChips,
            COALESCE(pr.winningsRub, 0) AS winningsRub,
            100.0 * (COALESCE(pr.winningsChips, 0) - inv.chips) / NULLIF(inv.chips, 0) AS roiChips,
@@ -255,13 +277,14 @@ function getRatingPage(mode, offset, limit) {
            lr.lastResult AS lastResult,
            ap.avgPoints AS avgPoints
     FROM players p
+    ${season ? "JOIN totals t ON t.telegram_id = p.telegram_id" : ""}
     LEFT JOIN prizes pr ON pr.telegram_id = p.telegram_id
     LEFT JOIN investments inv ON inv.telegram_id = p.telegram_id
     LEFT JOIN last_result lr ON lr.telegram_id = p.telegram_id
     LEFT JOIN avg_points ap ON ap.telegram_id = p.telegram_id
     ORDER BY ${orderCol} DESC, p.registered_at ASC
     LIMIT ? OFFSET ?
-  `).all(limit, offset);
+  `).all(season, season, limit, offset);
 }
 
 function getPlayerRank(telegramId) {
@@ -271,7 +294,7 @@ function getPlayerRank(telegramId) {
 }
 
 // доп. метрики, которых нет в players (агрегатной таблице): ITM, среднее место, бесплатные/платные игры
-function getPlayerAdvancedStats(telegramId) {
+function getPlayerAdvancedStats(telegramId, season = 0) {
   return db.prepare(`
     SELECT
       COUNT(*) AS games,
@@ -286,19 +309,19 @@ function getPlayerAdvancedStats(telegramId) {
       SUM(CASE WHEN g.buy_in > 0 THEN 1 ELSE 0 END) AS paid_games
     FROM results r
     JOIN games g ON g.id = r.game_id
-    WHERE r.telegram_id = ?
-  `).get(telegramId);
+    WHERE r.telegram_id = ? AND (? = 0 OR ${GAME_YEAR} = ?)
+  `).get(telegramId, season, season);
 }
 
 // игра, в которой игрок набрал больше всего очков за раз — для кликабельной ссылки в /me
-function getPlayerBestGame(telegramId) {
+function getPlayerBestGame(telegramId, season = 0) {
   return db.prepare(`
     SELECT game_id, total_points
     FROM results
-    WHERE telegram_id = ?
+    WHERE telegram_id = ? AND (? = 0 OR game_id IN (SELECT id FROM games WHERE ${GAME_YEAR} = ?))
     ORDER BY total_points DESC
     LIMIT 1
-  `).get(telegramId);
+  `).get(telegramId, season, season);
 }
 
 // призовые за место в конкретной игре — та же раскладка (2 места на 4 игроков, 3 на 5-8,
@@ -512,8 +535,8 @@ function updateGameResult(gameId, telegramId, { place, rebuys, knockouts }) {
 // СТРОГО (не сравняет, а именно превзойдёт). Реализовано одним проходом по всей истории игр в
 // хронологическом порядке — при равенстве выигрывает тот, кто добрался до этого значения раньше
 // по времени, естественным образом, без отдельного тай-брейка. Ничего не хранится отдельно,
-// пересчитывается заново при каждом вызове из полной истории (как и раньше)
-function getTitleHolders() {
+// пересчитывается заново при каждом вызове из истории сезона
+function getTitleHolders(season = seasonYear()) {
   const rows = db
     .prepare(
       `SELECT r.telegram_id AS telegramId, p.display_name AS name, r.place, r.rebuys, r.knockouts,
@@ -522,9 +545,10 @@ function getTitleHolders() {
        FROM results r
        JOIN games g ON g.id = r.game_id
        JOIN players p ON p.telegram_id = r.telegram_id
+       WHERE ${GAME_YEAR} = ?
        ORDER BY g.date ASC, g.id ASC`
     )
-    .all();
+    .all(season);
 
   const running = {}; // telegramId -> бегущие показатели карьеры на момент текущей строки
   const holders = {}; // titleId -> { telegramId, name, value } — текущий держатель рекорда
@@ -654,8 +678,8 @@ function getTitleHolders() {
 // личное соперничество: кто чаще всех выбивал этого игрока (nemesis) и кого чаще всех выбивал
 // он сам (victim). Считается из events_log каждой сыгранной игры (BUST-события) — отдельной
 // таблицы для этого нет, полный скан games на масштабах домашней лиги не проблема
-function getHeadToHead(telegramId) {
-  const rows = db.prepare('SELECT events_log FROM games WHERE events_log IS NOT NULL').all();
+function getHeadToHead(telegramId, season = 0) {
+  const rows = db.prepare(`SELECT events_log FROM games WHERE events_log IS NOT NULL AND (? = 0 OR ${GAME_YEAR} = ?)`).all(season, season);
   const knockedOutBy = {};
   const knockedOut = {};
   const id = String(telegramId);
@@ -774,6 +798,8 @@ module.exports = {
   saveGameResults,
   getRating,
   getRatingCount,
+  seasonYear,
+  seasonYears,
   getRatingPage,
   getPlayerRank,
   getPlayerAdvancedStats,
