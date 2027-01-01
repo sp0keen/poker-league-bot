@@ -7,6 +7,7 @@
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#050a18">
 <link rel="stylesheet" href="../css/scoreboard.css">
+<link rel="stylesheet" href="../css/handBoard.css">
 <meta name="telegram-bot-username" content="__TELEGRAM_BOT_USERNAME__">
 <script src="../js/scoreboard-theme.js"></script>
 </head>
@@ -78,6 +79,10 @@
         <div id="n-in" role="timer" aria-label="До следующего уровня"></div>
       </div>
     </div>
+    <div id="hand-bar" hidden>
+      <div><span id="hand-name"></span><strong id="h-pot"></strong></div>
+      <div><span id="h-actor"></span><strong id="h-action"></strong></div>
+    </div>
     <div class="times">
       <div>
         <div class="heading"><span class="ico" data-icon="play"></span>Время игры</div>
@@ -85,7 +90,7 @@
       </div>
       <h2 class="label" id="level-title"></h2>
       <div id="late">
-        <div class="heading"><span class="ico" data-icon="clock"></span><span id="late-cap">Поздняя регистрация</span></div>
+        <div class="heading"><span class="ico" data-icon="clock"></span><span id="late-cap">До закрытия RE</span></div>
         <strong id="late-t"></strong>
       </div>
     </div>
@@ -135,7 +140,7 @@
       <h2 class="heading"><span class="ico" data-icon="users"></span>Игроки <span id="s-players"></span></h2>
       <div class="table-scroll">
         <table aria-label="Таблица игроков">
-          <thead><tr><th>#</th><th>Игрок</th><th>Очки</th><th>Приз</th><th title="Ре-энтри">RE</th><th title="Нокауты">KO</th></tr></thead>
+          <thead><tr><th>#</th><th>Игрок</th><th>Очки</th><th>Приз</th><th id="stack-col" hidden>Стек</th><th id="bet-col" hidden>Ставка</th><th title="Ре-энтри">RE</th><th title="Нокауты">KO</th></tr></thead>
           <tbody id="standings"></tbody>
         </table>
       </div>
@@ -164,18 +169,7 @@
   <p id="chat-error" role="alert" hidden>Не удалось отправить сообщение</p>
 </div>
 <div id="chat-toasts" aria-live="polite"></div>
-<nav id="actions" class="board-nav is-stuck" aria-label="Управление турниром" hidden>
-  <button data-action="pause" aria-label="Пауза"></button>
-  <button data-action="bust" aria-label="Knockout"></button>
-  <button data-action="rebuy" aria-label="Re-entry"></button>
-  <button data-action="undo" aria-label="Отменить действие"></button>
-  <button data-action="join" aria-label="Добавить игрока"></button>
-</nav>
-<dialog id="action-dialog" aria-labelledby="action-title">
-  <h2 id="action-title"></h2>
-  <div id="action-choices"></div>
-  <button id="action-close">Закрыть</button>
-</dialog>
+<a id="host-entry" class="host-entry" hidden><span class="ico" data-icon="users"></span>Пульт хоста</a>
 
 <script src="../js/scoreboard.js"></script>
 </body>

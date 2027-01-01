@@ -1,0 +1,631 @@
+'use strict';
+const crypto = require('node:crypto');
+const handEngine = require('./handEngine');
+const { activeDenomsAtLevel } = require('./chipStructure');
+
+const sum = (a) => a.reduce((x, y) => x + y, 0);
+const total = (s) => s.chipStack * (Object.keys(s.players).length + sum(Object.values(s.rebuys)));
+const currentLevel = (s) => s.structure.levels[s.blindLevel || 0];
+const gcd = (a, b) => (b ? gcd(b, a % b) : a);
+const MAX_SEATS = 10;
+const active = (s) => Object.keys(s.players).filter((id) => !s.busted.includes(id));
+const waiting = (s) => (s.hostWaiting || []).filter(id => active(s).includes(id));
+const playing = (s) => active(s).filter(id => !waiting(s).includes(id));
+const waitForBB = (s, id) => {
+  if (s.handHistory?.length) s.hostWaiting = [...new Set([...waiting(s), id])];
+};
+function stackSnapshot(s) {
+  if (s.tracker) return s.tracker.stacks;
+  if (s.busted.length || Object.values(s.rebuys).some(Boolean) || s.handHistory?.length ||
+      s.log.some(e => e.type === 'BUST' || e.type === 'REBUY')) return null;
+  return Object.fromEntries(Object.keys(s.players).map(id => [id, s.chipStack]));
+}
+const STACK_UNAVAILABLE = 'Пульт нужно начать до первой раздачи: точные стеки старого ручного турнира неизвестны.';
+// A player returning in the break after their actual elimination is dealt
+// into the next hand. Other returning players enter at their physical BB.
+function reentryMode(s, id) {
+  const last = s.handHistory?.at(-1);
+  if (!s.tracker || !last) return 'immediate';
+  const bust = s.log.findLast(e => e.type === 'BUST' && e.id === id);
+  return bust?.handNo === last.hand.n ? 'immediate' : 'bb';
+}
+function reentryOptions(s, context) {
+  const policy = context?.getReentryPolicy?.(s) || {available:false,max:0,reason:'Re-entry недоступен'};
+  const reason = s.tracker?.hand ? 'Сначала закрой раздачу' : isPaused(s) ? 'Игра на паузе' :
+    !policy.available ? policy.reason || 'Re-entry сейчас недоступен' : null;
+  const max = policy.max || 0;
+  return { max, reason, candidates: reason ? [] : s.busted.filter(id => (s.rebuys[id] || 0) < max)
+    .map(id => ({id, used:s.rebuys[id] || 0, entryMode:reentryMode(s,id)})) };
+}
+function reenter(s, id, context, expectedEntryMode) {
+  const options = reentryOptions(s, context);
+  check(!options.reason, options.reason);
+  check(Object.hasOwn(s.players, id), 'Игрок не найден');
+  check(s.busted.includes(id), 'Игрок не выбыл — re-entry не нужен');
+  const candidate=options.candidates.find(p => p.id === id);
+  check(candidate, 'Лимит re-entry исчерпан');
+  const {entryMode}=candidate;
+  check(expectedEntryMode===undefined || expectedEntryMode===entryMode, 'Условия входа изменились. Обнови список re-entry.');
+  if (s.tracker) check(s.tracker.stacks[id] === 0, 'У игрока остались фишки');
+  const bustedIndex = s.busted.indexOf(id);
+  s.busted.splice(bustedIndex, 1);
+  s.rebuys[id] = (s.rebuys[id] || 0) + 1;
+  const event = { type:'REBUY', id, bustedIndex, entryMode, at:new Date().toISOString() };
+  if (entryMode==='immediate' && s.tracker) event.previousDealer=s.tracker.dealer;
+  s.log.push(event);
+  rosterChange(s, event);
+  // Returning immediately may change a heads-up table into a multi-way table.
+  // Keep the BB rotating from its previous physical seat as the lineup changes.
+  if (entryMode==='immediate' && s.tracker) {
+    const plan=waitingPlan(s,physicalSeats(s),true);
+    if(plan) s.tracker.dealer=s.hostDealer=plan.dealer;
+  }
+  return event;
+}
+// BB advances from the previous BB's physical seat while players are waiting.
+function waitingPlan(s, seats, includeImmediate = false) {
+  const pending = waiting(s), last = s.handHistory?.at(-1);
+  if ((!pending.length && !includeImmediate) || !last) return null;
+  const old = last.seats || Array.from({length:MAX_SEATS}, (_,i)=>last.order[i] || null);
+  const prev = handEngine(last.hand).replay(last.hand);
+  const anchor = old.indexOf(last.order[prev.bb]);
+  const regular = playing(s), alive = active(s);
+  let bb;
+  for (let d=1;d<=MAX_SEATS;d++) {
+    const id = seats[(anchor+d+MAX_SEATS)%MAX_SEATS];
+    if (alive.includes(id) && (regular.length >= 2 || pending.includes(id))) { bb=id; break; }
+  }
+  const admitted = pending.includes(bb) ? bb : null;
+  const participants = regular.concat(admitted ? [admitted] : []);
+  if (!bb || participants.length < 2) return null;
+  const pos = seats.indexOf(bb), before = [];
+  for (let d=1;d<MAX_SEATS;d++) {
+    const id=seats[(pos-d+MAX_SEATS)%MAX_SEATS];
+    if (participants.includes(id)) before.push(id);
+  }
+  return { bb, dealer:participants.length === 2 ? before[0] : before[1], admitted };
+}
+const digest = (value) => crypto.createHash('sha256').update(value).digest('hex');
+
+// A new link invalidates all previous controllers, independently of the spectator URL.
+function issueLink(s) {
+  const token = crypto.randomBytes(32).toString('hex');
+  s.hostDigest = digest(token);
+  return token;
+}
+function authorized(s, token) {
+  return (
+    !!s.hostDigest &&
+    typeof token === 'string' &&
+    /^[a-f0-9]{64}$/.test(token) &&
+    crypto.timingSafeEqual(Buffer.from(s.hostDigest), Buffer.from(digest(token)))
+  );
+}
+function revision(s) {
+  return digest(JSON.stringify([s.handVersion, s.players, s.busted, s.rebuys, s.hostSeats, s.hostDealer, s.hostWaiting, s.blindLevel, s.knockouts, s.log, s.timer?.pausedRemainingMs, s.timer?.pauseStartedAt]));
+}
+// A running hand freezes its own blind level. A timer tick cannot invalidate
+// an otherwise current move, but changes to the hand, roster or pause can.
+function movesRevision(s) {
+  return digest(JSON.stringify([s.tracker?.hand, s.players, s.busted, s.rebuys,
+    s.hostSeats, s.timer?.pausedRemainingMs, s.timer?.pauseStartedAt]));
+}
+function isPaused(s) {
+  return s.timer?.pausedRemainingMs != null;
+}
+// Both Telegram and the authenticated host panel operate on the same persisted timer.
+function setPaused(s, paused, now = Date.now()) {
+  check(s.timer, 'Таймер турнира недоступен');
+  if (paused === isPaused(s)) return false;
+  if (paused) {
+    s.timer.pausedRemainingMs = Math.max(0, s.timer.levelEndsAt - now);
+    s.timer.pauseStartedAt = now;
+  } else {
+    s.timer.levelEndsAt = now + s.timer.pausedRemainingMs;
+    const h = s.tracker?.hand;
+    if (h && Number.isFinite(s.timer.pauseStartedAt)) h.at += Math.max(0, now - s.timer.pauseStartedAt);
+    s.timer.pausedRemainingMs = null;
+    delete s.timer.pauseStartedAt;
+  }
+  return true;
+}
+function check(condition, message = 'Некорректное действие') {
+  if (!condition) throw Error(message);
+}
+// Physical seats are stable through reloads, joins and hand transitions. Older states
+// had only a compact order; retain that clockwise ordering when migrating lazily.
+function physicalSeats(s) {
+  const all = Object.keys(s.players);
+  const preferred = s.hostSeats || s.tracker?.order || all;
+  const seen = new Set();
+  const seats = Array.from({ length: MAX_SEATS }, (_, i) => {
+    const id = preferred[i];
+    if (all.includes(id) && !seen.has(id)) { seen.add(id); return id; }
+    return null;
+  });
+  for (const id of all) if (!seen.has(id)) seats[seats.indexOf(null)] = id;
+  return seats;
+}
+function checkedSeats(s, seats) {
+  check(Array.isArray(seats) && seats.length === MAX_SEATS, 'Нужно указать все 10 мест');
+  const occupied = seats.filter((id) => id !== null);
+  const all = Object.keys(s.players);
+  check(occupied.length === all.length && new Set(occupied).size === all.length &&
+    occupied.every((id) => all.includes(id)), 'Состав стола изменился');
+  return occupied;
+}
+function saveSeats(s, seats, dealer) {
+  check(!s.tracker?.hand, 'Рассадка меняется между раздачами');
+  const order = checkedSeats(s, seats);
+  check(playing(s).includes(dealer), 'Выбери дилера из играющих участников');
+  s.hostSeats = seats.slice();
+  s.hostDealer = dealer;
+  if (s.tracker) {
+    s.tracker.order = order;
+    s.tracker.dealer = dealer;
+  }
+}
+function join(s, input, context) {
+  check(!s.tracker?.hand, 'Состав меняется между раздачами');
+  check(Object.keys(s.players).length < MAX_SEATS, 'Все 10 мест заняты');
+  check(context?.getAvailablePlayers && context?.ensurePlayerStack, 'Добавление игроков недоступно');
+  const seats = input.seats || physicalSeats(s);
+  checkedSeats(s, seats);
+  const seat = input.seat;
+  check(Number.isInteger(seat) && seat >= 1 && seat <= MAX_SEATS && seats[seat - 1] === null, 'Выбери свободное место');
+  const player = context.getAvailablePlayers().find((p) => String(p.telegram_id) === input.id);
+  check(player && !Object.hasOwn(s.players, input.id), 'Игрок недоступен или уже участвует в турнире');
+  const dealer = input.dealer || [s.tracker?.dealer,s.hostDealer].find(id => playing(s).includes(id)) || playing(s)[0];
+  check(playing(s).includes(dealer), 'Выбери дилера из играющих участников');
+  context.ensurePlayerStack(s);
+  const id = String(player.telegram_id);
+  s.players[id] = player.display_name;
+  s.rebuys[id] = 0;
+  s.knockouts[id] = 0;
+  s.log.push({ type: 'JOIN', id, at: new Date().toISOString() });
+  if (s.tracker) s.tracker.stacks[id] = s.chipStack;
+  waitForBB(s, id);
+  const next = seats.slice();
+  next[seat - 1] = id;
+  saveSeats(s, next, dealer);
+}
+// Returns a separate view for the public scoreboard. No host key or draft actions.
+function handView(s) {
+  const t = s.tracker;
+  if (!t) return null;
+  const h = t.hand;
+  if (!h) return { stage: 'between', breakReason:s.hostBreak?.reason||null, stack: t.stacks, put: {}, pot: 0, n: s.handHistory?.length || 0, waiting: waiting(s) };
+  const e = handEngine(h),
+    g = e.replay(h);
+  const map = (values) => Object.fromEntries(t.order.map((id, i) => [id, values[i]]));
+  return {
+    n: h.n,
+    stage: g.stage,
+    street: g.street,
+    actor: t.order[g.actor] || null,
+    stack: map(g.stack),
+    put: map(g.put),
+    pot: e.pot(g),
+    ante: g.ante,
+    bb: t.order[g.bb],
+    level: h.level, waiting: waiting(s)
+  };
+}
+// Shared tournament events, used by both Telegram and the web controller.
+function nextLevel(s, now = Date.now()) {
+  const levels = s.structure?.levels || [], idx = s.blindLevel || 0;
+  check(idx + 1 < levels.length, 'Следующего уровня нет');
+  const prevRemainingMs = s.timer ? Math.max(0, isPaused(s) ? s.timer.pausedRemainingMs : s.timer.levelEndsAt - now) : null;
+  const lv = levels[idx + 1];
+  s.blindLevel = idx + 1;
+  if (s.timer) setLevelRemaining(s, lv.minutes * 60000, now);
+  s.log.push({type:'LEVEL', sb:lv.sb, bb:lv.bb, ante:lv.ante, prevRemainingMs, at:new Date(now).toISOString()});
+  return lv;
+}
+function setLevelRemaining(s, ms, now = Date.now()) {
+  if (isPaused(s)) s.timer.pausedRemainingMs = ms;
+  else s.timer.levelEndsAt = now + ms;
+}
+function canUndoEvent(s) {
+  const e = s.log.at(-1), t = s.tracker;
+  if (!e) return false;
+  if (e.type === 'LEVEL') return (s.blindLevel || 0) > 0;
+  if (e.type === 'KO_EDIT') return s.log[e.index]?.type === 'BUST';
+  if (e.handNo) return false; // a settled hand is unwound as a unit, not by changing one stack
+  if (!['JOIN','REBUY','BUST'].includes(e.type)) return false;
+  if (!t) return true;
+  const latest = s.handHistory?.at(-1);
+  return !t.hand?.moves.length && (!latest || s.log.length > latest.logIndex);
+}
+function undoEvent(s, now = Date.now(), context) {
+  check(canUndoEvent(s), 'Сначала отмени более поздние действия или раздачу');
+  const e = s.log.pop();
+  // The next hand may have been opened but not played. Remove its forced bets
+  // before changing the roster; the immutable pre-hand stacks are still intact.
+  if (!['LEVEL','KO_EDIT'].includes(e.type) && s.tracker?.hand) {
+    if (s.tracker.hand.waitingBefore) s.hostWaiting = s.tracker.hand.waitingBefore.slice();
+    s.tracker.hand = null;
+    s.hostBreak = null;
+  }
+  rosterChange(s, e, true);
+  if (e.type === 'REBUY') {
+    s.busted.splice(e.bustedIndex, 0, e.id); s.rebuys[e.id]--;
+  } else if (e.type === 'BUST') {
+    s.busted = s.busted.filter(id=>id!==e.id);
+    if (e.by) s.knockouts[e.by]--;
+  } else if (e.type === 'JOIN') {
+    delete s.players[e.id];delete s.rebuys[e.id];delete s.knockouts[e.id];
+  } else if (e.type === 'KO_EDIT') {
+    const bust=s.log[e.index];
+    if(bust.by) s.knockouts[bust.by]--;
+    bust.by=e.previousBy;
+    if(bust.by) s.knockouts[bust.by]=(s.knockouts[bust.by]||0)+1;
+  } else if (e.type === 'LEVEL') {
+    s.blindLevel = Math.max(0,(s.blindLevel || 0)-1);
+    if (s.timer) setLevelRemaining(s,e.prevRemainingMs>0?e.prevRemainingMs:currentLevel(s).minutes*60000,now);
+  }
+  if (['JOIN','REBUY'].includes(e.type) && s.tracker && !s.tracker.hand) {
+    const last=s.handHistory?.at(-1),eliminated=last?s.log.filter(x=>x.type==='BUST'&&x.handNo===last.hand.n&&s.busted.includes(x.id)).map(x=>x.id):[];
+    const eligible=reentryOptions(s,context).candidates.filter(p=>p.entryMode==='immediate' && eliminated.includes(p.id)).map(p=>p.id);
+    s.hostBreak=eligible.length?{reason:'reentry',eliminated,eligible}:active(s).length<2?{reason:'finished',eliminated,eligible:[]}:null;
+  }
+  return e;
+}
+function knockoutCandidates(s, event) {
+  if (event.type !== 'BUST') return [];
+  if (!event.handNo) {
+    // Legacy manual event: no pot record. Recover who was still at the table then.
+    const index=s.log.indexOf(event), out=new Set();
+    const laterJoins=new Set(s.log.slice(index+1).filter(e=>e.type==='JOIN').map(e=>e.id));
+    for(const e of s.log.slice(0,index)){if(e.type==='BUST')out.add(e.id);else if(e.type==='REBUY')out.delete(e.id);}
+    return Object.keys(s.players).filter(id=>id!==event.id&&!out.has(id)&&!laterJoins.has(id));
+  }
+  const last = s.handHistory?.find(h=>h.hand.n===event.handNo);
+  if (!last) return [];
+  const g = handEngine(last.hand).replay(last.hand);
+  return last.order.filter((id,i)=>id!==event.id && g.stack[i]>0 && g.win[i]>0);
+}
+function correctKO(s, input) {
+  check(Number.isSafeInteger(input.index), 'Событие не найдено');
+  const e=s.log[input.index];
+  check(e?.type==='BUST','Событие не найдено');
+  check(input.by===null || knockoutCandidates(s,e).includes(input.by),'Этот игрок не получал банк раздачи');
+  if ((e.by??null)===input.by) return;
+  const previousBy=e.by??null;
+  if (e.by) s.knockouts[e.by]--;
+  e.by=input.by;
+  if (e.by) s.knockouts[e.by]=(s.knockouts[e.by]||0)+1;
+  s.log.push({type:'KO_EDIT',index:input.index,id:e.id,by:e.by,previousBy,at:new Date().toISOString()});
+}
+function hostView(s, availablePlayers = [], context) {
+  const t = s.tracker;
+  const seats = physicalSeats(s);
+  const ids = t?.order || seats.filter(Boolean);
+  return {
+    revision: revision(s),
+    movesRevision: movesRevision(s),
+    order: ids,
+    seats,
+    candidates: t?.hand ? [] : availablePlayers.map((p) => ({ id: String(p.telegram_id), name: p.display_name })),
+    players: s.players,
+    busted: s.busted,
+    chipStack: s.chipStack,
+    total: total(s),
+    level: currentLevel(s),
+    timer: s.timer ? {
+      levelEndsAt: s.timer.levelEndsAt,
+      pausedRemainingMs: s.timer.pausedRemainingMs ?? null,
+      pauseStartedAt: s.timer.pauseStartedAt ?? null,
+      lastLevel: (s.blindLevel || 0) >= s.structure.levels.length - 1
+    } : null,
+    tracked: !!t,
+    hand: t?.hand || null,
+    stacks: stackSnapshot(s) || {},
+    stackError: stackSnapshot(s) ? null : STACK_UNAVAILABLE,
+    waiting: waiting(s),
+    nextBB: !t?.hand ? waitingPlan(s, seats)?.bb || null : null,
+    dealer: (!t?.hand ? waitingPlan(s, seats)?.dealer : null) || [t?.dealer, s.hostDealer].find(id => playing(s).includes(id)) || playing(s)[0],
+    reentry: reentryOptions(s, context),
+    roundBreak: s.hostBreak || null,
+    stats: s.handStats || {},
+    count: s.handHistory?.length || 0,
+    gameNo: s.gameNo,
+    denoms: t?.hand?.denoms || [],
+    canRewind: canRewind(s),
+    canUndoEvent: canUndoEvent(s) || (!!s.log.at(-1)?.handNo && canRewind(s)),
+    canUndoLevel: s.log.at(-1)?.type === 'LEVEL' && canUndoEvent(s),
+    rebuys: s.rebuys, knockouts: s.knockouts,
+    log: s.log.map((e,index)=>({...e,index,eligible:knockoutCandidates(s,e)})),
+    blindLevel: s.blindLevel || 0,
+    levels: s.structure.levels,
+    ...(context?.getTournamentView?.(s) || {})
+  };
+}
+function deal(s) {
+  const t = s.tracker,
+    { sb, bb, ante = 0 } = currentLevel(s);
+  check([sb, bb, ante, s.chipStack].every(Number.isSafeInteger), 'Пульт поддерживает целые номиналы фишек');
+  const start = t.order.map((id) => t.stacks[id]);
+  const denoms = activeDenomsAtLevel(s.structure.denoms || [{ value: 1 }], s.structure.levels, s.blindLevel || 0)
+    .map((d) => d.effectiveValue)
+    .sort((a, b) => a - b);
+  check(denoms.every(Number.isSafeInteger), 'Пульт поддерживает целые номиналы фишек');
+  check(sum(start) === total(s) && active(s).length >= 2, 'Проверь стеки и состав игроков');
+  const unit = [sb, bb, ante, ...denoms, ...start].reduce(gcd);
+  const pending = waiting(s);
+  const plan = waitingPlan(s, physicalSeats(s));
+  if (pending.length) check(plan, 'Недостаточно игроков, ожидающих большой блайнд');
+  const dealer = plan?.dealer || t.dealer;
+  const sitOut = pending.filter(id => id !== plan?.admitted).map(id=>t.order.indexOf(id));
+  const d = t.order.indexOf(dealer);
+  check(start[d] > 0 && !sitOut.includes(d), 'Выбери дилера из играющих участников');
+  t.hand = {
+    n: (s.handHistory?.length || 0) + 1,
+    d,
+    start,
+    unit,
+    denoms,
+    level: { sb, bb, ante },
+    moves: [],
+    ...(pending.length ? {sitOut, waitingBefore:pending, waitingAfter:pending.filter(id=>id!==plan?.admitted)} : {}),
+    at: Date.now()
+  };
+  handEngine(t.hand).replay(t.hand);
+  t.dealer = s.hostDealer = dealer;
+  if (pending.length) s.hostWaiting = t.hand.waitingAfter;
+  s.hostBreak = null;
+}
+function setup(s, { order, stacks, dealer, seats }) {
+  const all = Object.keys(s.players);
+  check(
+    !s.tracker?.hand && Array.isArray(order) && order.length === all.length && all.every((id) => order.includes(id)),
+    'Состав стола изменился'
+  );
+  if (seats !== undefined) {
+    check(checkedSeats(s, seats).join() === order.join(), 'Порядок мест не совпадает');
+  } else {
+    const existing = physicalSeats(s);
+    seats = existing.filter(Boolean).join() === order.join()
+      ? existing : Array.from({ length: MAX_SEATS }, (_, i) => order[i] || null);
+  }
+  check(playing(s).includes(dealer), 'Выбери дилера из играющих участников');
+  const snapshot = stackSnapshot(s);
+  check(snapshot, STACK_UNAVAILABLE);
+  if (stacks !== undefined) check(stacks && typeof stacks === 'object' &&
+    Object.keys(stacks).length === order.length && order.every(id=>stacks[id]===snapshot[id]),
+    'Стеки вычисляются автоматически. Изменять их нельзя.');
+  const values = order.map((id) => snapshot[id]);
+  check(
+    values.every((n, i) => Number.isSafeInteger(n) && (s.busted.includes(order[i]) ? n === 0 : n > 0)) &&
+      sum(values) === total(s),
+    'Сумма стеков не совпадает с количеством выданных фишек'
+  );
+  s.hostSeats = seats.slice();
+  s.hostDealer = dealer;
+  s.tracker = { dealer, order, stacks: Object.fromEntries(order.map((id) => [id, snapshot[id]])), floor: s.log.length };
+  deal(s);
+}
+function changeStats(s, order, g, sign) {
+  s.handStats ??= {};
+  order.forEach((id, i) => {
+    const old = s.handStats[id] || [];
+    s.handStats[id] = g.stat[i].map((x, k) => (old[k] || 0) + sign * x);
+  });
+}
+function finish(s, by, again) {
+  const t = s.tracker,
+    h = t.hand,
+    e = handEngine(h),
+    g = e.replay(h);
+  check(g.stage === 'done', 'Раздача ещё не закончена');
+  const eliminated = g.seated.filter((i) => !g.stack[i]).sort((a, b) => h.start[a] - h.start[b]);
+  const alive = g.seated.filter((i) => g.stack[i] > 0);
+  check(!again || !eliminated.length, 'Подтверди вылеты перед новой раздачей');
+  const at = new Date().toISOString();
+  const busts = eliminated.map((i) => {
+    const killer = by?.[i];
+    check(
+      killer === null || (Number.isInteger(killer) && alive.includes(killer) && g.win[killer] > 0),
+      'Укажи нокаут или выбери «Без KO»'
+    );
+    return { type: 'BUST', id: t.order[i], by: killer === null ? null : t.order[killer], at, handNo: h.n };
+  });
+  (s.handHistory ??= []).push({ order: t.order.slice(), seats: physicalSeats(s), hand: h, at, logIndex: s.log.length });
+  changeStats(s, t.order, g, 1);
+  for (const entry of busts) {
+    s.busted.push(entry.id);
+    if (entry.by) s.knockouts[entry.by]++;
+    s.log.push(entry);
+  }
+  t.order.forEach((id, i) => {
+    t.stacks[id] = g.stack[i];
+  });
+  // Heads up the button is the small blind. Advance the BB first, even after a knockout.
+  const button = alive.length === 2 ? e.next(e.next(g.bb, alive), alive) : e.next(h.d, alive);
+  t.dealer = t.order[button];
+  s.hostDealer = t.dealer;
+  t.hand = null;
+  t.floor = s.log.length;
+  if (again) deal(s);
+  return busts.length;
+}
+// The last contested pot containing the eliminated player's chips determines
+// an unambiguous KO. A split pot is recorded as no KO rather than guessing.
+function automaticKOs(g) {
+  return Object.fromEntries(g.seated.filter(i => !g.stack[i]).map(i => {
+    const part = g.parts.findLast(p=>p.members.includes(i));
+    const winners = part?.winners || [];
+    return [i, winners.length === 1 && g.stack[winners[0]] > 0 ? winners[0] : null];
+  }));
+}
+// An automatic transition is atomic: settle the current hand, check the latest
+// re-entry policy, and either open the next hand or persist the reason to stop.
+function advanceHand(s, context, hold = false, by) {
+  const next = structuredClone(s);
+  const t = next.tracker, h = t?.hand;
+  check(h, 'Нет активной раздачи');
+  const g = handEngine(h).replay(h);
+  check(g.stage === 'done', 'Раздача ещё не закончена');
+  const eliminated = g.seated.filter(i => !g.stack[i]).map(i=>t.order[i]);
+  const count = finish(next, by ?? automaticKOs(g), false);
+  const eligible = reentryOptions(next,context).candidates.filter(p=>p.entryMode==='immediate' && eliminated.includes(p.id)).map(p=>p.id);
+  if (eligible.length) next.hostBreak = {reason:'reentry',eliminated,eligible};
+  else if (active(next).length < 2) next.hostBreak = {reason:'finished',eliminated,eligible:[]};
+  else if (hold) next.hostBreak = {reason:'seating',eliminated,eligible:[]};
+  else deal(next);
+  Object.assign(s,next);
+  return count;
+}
+function canRewind(s) {
+  const last = s.handHistory?.at(-1);
+  return !!(
+    last &&
+    s.tracker &&
+    !s.tracker.hand?.moves.length &&
+    last.order.length === Object.keys(s.players).length && last.order.every(id=>Object.hasOwn(s.players,id)) &&
+    s.log.slice(last.logIndex).every((e) => e.type === 'LEVEL' || e.handNo === last.hand.n)
+  );
+}
+function rewind(s) {
+  check(canRewind(s), 'Состав уже изменился');
+  const { order, seats, hand, logIndex } = s.handHistory.pop();
+  changeStats(s, order, handEngine(hand).replay(hand), -1);
+  s.log = s.log.filter((e, i) => {
+    if (i < logIndex || e.handNo !== hand.n) return true;
+    s.busted = s.busted.filter((id) => id !== e.id);
+    if (e.by) s.knockouts[e.by]--;
+    return false;
+  });
+  s.hostSeats = seats || Array.from({ length: MAX_SEATS }, (_, i) => order[i] || null);
+  s.hostDealer = order[hand.d];
+  s.hostBreak = null;
+  if (hand.waitingBefore) s.hostWaiting = hand.waitingAfter.slice();
+  s.tracker = {
+    order,
+    hand,
+    stacks: Object.fromEntries(order.map((id, i) => [id, hand.start[i]])),
+    dealer: order[hand.d],
+    floor: logIndex
+  };
+}
+// Called synchronously on the latest state read after the HTTP body. Only setState persists a valid command.
+function update(s, input, context) {
+  const t = s.tracker;
+  let busts = 0;
+  check(!isPaused(s) || ['pause', 'resume', 'level', 'undo-level', 'ko'].includes(input.type), 'Игра на паузе. Сначала продолжи игру.');
+  switch (input.type) {
+    case 'pause':
+    case 'resume':
+      setPaused(s, input.type === 'pause');
+      break;
+    case 'level':
+      nextLevel(s);
+      break;
+    case 'undo-level':
+      check(s.log.at(-1)?.type === 'LEVEL', 'Последнее событие не смена уровня');
+      undoEvent(s,Date.now(),context);
+      break;
+    case 'undo-event':
+      if (s.log.at(-1)?.handNo && canRewind(s)) rewind(s);
+      else undoEvent(s,Date.now(),context);
+      break;
+    case 'ko':
+      correctKO(s,input);
+      break;
+    case 'seating':
+      saveSeats(s, input.seats, input.dealer);
+      break;
+    case 'join':
+      join(s, input, context);
+      break;
+    case 'reentry':
+      reenter(s, input.id, context, input.expectedEntryMode);
+      break;
+    case 'deal':
+      setup(s, input);
+      break;
+    case 'moves': {
+      const h = t?.hand;
+      check(h && Array.isArray(input.moves) && input.moves.length <= 500);
+      const moves = input.moves.map((m) => {
+        if (Array.isArray(m.win)) {
+          check(m.potIndex === undefined || Number.isInteger(m.potIndex), 'Некорректный номер банка');
+          return m.potIndex === undefined ? {win:m.win} : {win:m.win,potIndex:m.potIndex};
+        }
+        if (m.type === 'raise') return { type: m.type, to: m.to };
+        if (m.type === 'call') return { type: m.type, check: m.check };
+        check(m.type === 'fold' || m.type === 'all');
+        return { type: m.type };
+      });
+      const engine=handEngine(h);
+      let unchanged=true;
+      for (let i=0;i<moves.length;i++) {
+        const move=moves[i];
+        unchanged=unchanged && JSON.stringify(move)===JSON.stringify(h.moves[i]);
+        if (!unchanged && Array.isArray(move.win) && move.potIndex===undefined) {
+          // A legacy client can still submit a winner for the pot it saw.
+          // Refuse ambiguous new choices if an implied award has skipped it.
+          const prefix=moves.slice(0,i);
+          const raw=engine.replay(h,prefix,false), resolved=engine.replay(h,prefix);
+          check(resolved.stage==='show' && resolved.potIndex===raw.potIndex,'Банк уже распределён. Обнови пульт.');
+          move.potIndex=resolved.potIndex;
+        }
+      }
+      engine.replay(h, moves);
+      h.moves = moves;
+      h.at = Date.now();
+      break;
+    }
+    case 'advance':
+      busts = advanceHand(s, context, input.hold === true, input.by);
+      break;
+    case 'next':
+    case 'finish':
+      check(t?.hand);
+      busts = finish(s, input.by, input.type === 'next');
+      break;
+    case 'rewind':
+      rewind(s);
+      break;
+    case 'void':
+      check(t?.hand);
+      if(t.hand.waitingBefore) s.hostWaiting = t.hand.waitingBefore.slice();
+      t.hand = null;
+      break;
+    case 'off':
+      throw Error('Ручное изменение стеков отключено');
+    default:
+      throw Error('Неизвестная команда');
+  }
+  s.handVersion = crypto.randomUUID();
+  return busts;
+}
+function rosterChange(s, event, undo = false) {
+  const t = s.tracker;
+  if (!['JOIN', 'REBUY'].includes(event.type)) return;
+  check(!t?.hand, 'Состав меняется между раздачами');
+  const { id, type } = event;
+  if (type === 'JOIN') {
+    if (undo) s.hostWaiting = waiting(s).filter(player => player !== id);
+    else waitForBB(s,id);
+    if (t) {
+      if (undo) delete t.stacks[id];
+      else t.stacks[id] = s.chipStack;
+    }
+    const seats = physicalSeats(s).map((player) => undo && player === id ? null : player);
+    s.hostSeats = seats;
+    if (t) t.order = seats.filter(Boolean);
+    const alive = active(s).filter((player) => !undo || player !== id);
+    if (!alive.includes(s.hostDealer)) s.hostDealer = alive[0];
+    if (t && !alive.includes(t.dealer)) t.dealer = s.hostDealer;
+  }
+  if (type === 'REBUY') {
+    if (!undo && event.entryMode === 'bb') waitForBB(s,id);
+    else s.hostWaiting = waiting(s).filter(player => player !== id);
+    if (t) {
+      t.stacks[id] = undo ? 0 : s.chipStack;
+      if (undo && event.previousDealer) t.dealer=s.hostDealer=event.previousDealer;
+    }
+  }
+}
+module.exports = { issueLink, authorized, revision, movesRevision, handView, hostView, update, rosterChange, setPaused, isPaused, reenter, reentryOptions, nextLevel, canUndoEvent, undoEvent, knockoutCandidates };

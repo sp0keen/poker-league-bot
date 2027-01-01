@@ -25,11 +25,11 @@ function fixture() {
   return mod.exports;
 }
 
-function addGame(api, { id, date = new Date().toISOString(), stack = 2000, buyIn = 0, rebuys = [0, 0, 0, 0, 0, 0] }) {
+function addGame(api, { id, handStats, handHistory, date = new Date().toISOString(), stack = 2000, buyIn = 0, rebuys = [0, 0, 0, 0, 0, 0] }) {
   const players = Object.fromEntries(rebuys.map((_, i) => [i + 1, `Игрок ${i + 1}`]));
   Object.entries(players).forEach(([id, name]) => api.registerPlayer(Number(id), null, name));
   api.saveGameResults({
-    gameId: id, date, players, chipStack: stack, buyIn, log: []
+    gameId: id, date, handStats, handHistory, players, chipStack: stack, buyIn, log: []
   }, rebuys.map((rebuys, i) => ({
     telegramId: i + 1, name: players[i + 1], place: i + 1, rebuys, knockouts: 0, placementPts: 0, total: 0
   })), rebuys.length);
@@ -144,4 +144,21 @@ test('Moscow midnight starts a new season and preserves the previous results', (
   } finally {
     api.closeDatabase();
   }
+
+});
+
+test('hand counts survive approval, accumulate by opportunities and follow game deletion', () => {
+  const api = fixture();
+  try {
+    addGame(api, { id: 'legacy' });
+    assert.deepEqual(api.getHandStats(1), [0, 0, 0, 0, 0, 0, 0]);
+    const handHistory = [{ order: ['1', '2'], hand: { n: 1, level: { sb: 10, bb: 20, ante: 20 } } }];
+    addGame(api, { id: 'first', handStats: { 1: [1, 1, 1, 1, 1, 1, 1] }, handHistory });
+    assert.deepEqual(JSON.parse(api.db.prepare("SELECT hands_json FROM games WHERE id='first'").get().hands_json), handHistory);
+    addGame(api, { id: 'second', handStats: { 1: [10, 4, 3, 0, 5, 1, 2] } });
+    assert.deepEqual(api.getHandStats(1), [11, 5, 4, 1, 6, 2, 3]);
+    assert.deepEqual(api.getHandStats(2), [0, 0, 0, 0, 0, 0, 0]);
+    api.deleteGame('first');
+    assert.deepEqual(api.getHandStats(1), [10, 4, 3, 0, 5, 1, 2]);
+  } finally { api.closeDatabase(); }
 });
