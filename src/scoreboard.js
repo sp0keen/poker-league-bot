@@ -83,7 +83,7 @@ function safeHostKey(expected, supplied) {
   return a.length === b.length && crypto.timingSafeEqual(a,b);
 }
 
-function startScoreboardServer({ port, host, gameEvents, getActiveGames, toView, botUsername, botToken, recapRoot, leagueRecapRoot, control, setState, onHandFinished, onTimerChanged, getAvailablePlayers, ensurePlayerStack, getReentryPolicy, getTournamentView, authorizeHost, onTransferHost, onFinalize, onAbort }) {
+function startScoreboardServer({ port, host, gameEvents, getActiveGames, toView, botUsername, botToken, recapRoot, leagueRecapRoot, leagueRecapPublicRoot, leagueRecapPublishedData, control, setState, onHandFinished, onTimerChanged, getAvailablePlayers, ensurePlayerStack, getReentryPolicy, getTournamentView, authorizeHost, onTransferHost, onFinalize, onAbort }) {
   const clients = new Map(); // boardKey -> Set<res>
   const finished = new Map(); // boardKey -> { view, at } — столы, которые уже закрыты
   const pendingSend = new Map(); // boardKey -> timeout
@@ -187,7 +187,7 @@ function startScoreboardServer({ port, host, gameEvents, getActiveGames, toView,
 
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://x');
-    if (serveLeagueRecap(leagueRecapRoot, req, res, url.pathname)) return;
+    if (serveLeagueRecap(leagueRecapRoot, req, res, url.pathname, leagueRecapPublicRoot, leagueRecapPublishedData)) return;
     if (serveRecap(recapRoot, req, res, url.pathname)) return;
     const asset = url.pathname.startsWith(ASSET_PREFIX)
       ? url.pathname.slice(ASSET_PREFIX.length)

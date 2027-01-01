@@ -3541,7 +3541,9 @@ setInterval(() => {
     botUsername: BOT_USERNAME,
     botToken: BOT_TOKEN,
     recapRoot: recap.out,
-    leagueRecapRoot: require('node:path').join(PROJECT_ROOT, '.recap-production', 'league')
+    leagueRecapRoot: require('node:path').join(PROJECT_ROOT, '.recap-production', 'league'),
+    leagueRecapPublicRoot: require('node:path').join(PROJECT_ROOT, 'recap-releases'),
+    leagueRecapPublishedData: require('./src/league-recap/published').preparePublishedShows(require('better-sqlite3'), require('node:path').join(PROJECT_ROOT, 'recap-releases'), require('node:path').join(PROJECT_ROOT, 'poker.db'))
   });
   sweepExpiredApprovals().catch(err => console.error('Initial approval sweep failed:', err.message));
   bot.launch(); // не await — промис резолвится только после остановки поллинга
