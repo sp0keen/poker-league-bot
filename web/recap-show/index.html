@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex,nofollow,noarchive" />
+    <title>STRC Poker • Общие итоги</title>
+    <link rel="icon" type="image/webp" href="aces.webp" />
+    <link rel="stylesheet" href="show.css" />
+    <script defer src="data.js"></script>
+    <script defer src="show.js"></script>
+  </head>
+  <body>
+    <main id="deck" aria-label="Итоги года">
+      <div class="backdrop" aria-hidden="true">
+        <span>♠</span><span>♦</span><span>♣</span><span>♥</span>
+      </div>
+      <header class="masthead">
+        <div class="brand">
+          <b>♠</b><span>STRC <strong>POKER</strong><small id="edition-label">ИТОГИ ГОДА</small></span>
+        </div>
+        <span class="section" id="section"></span>
+        <span class="edition" id="edition"></span>
+      </header>
+      <article id="slide" aria-live="polite"></article>
+      <footer class="footer">
+        <div class="progress"><div id="progress"></div></div>
+        <div class="controls">
+          <span id="counter"></span>
+          <button id="menu-button" aria-label="Оглавление">☷</button>
+          <button id="previous" aria-label="Предыдущий слайд">←</button>
+          <button id="next" aria-label="Следующий слайд">→</button>
+          <button id="fullscreen" aria-label="Полноэкранный режим">⛶</button>
+        </div>
+      </footer>
+      <aside id="menu" hidden aria-label="Оглавление">
+        <div class="menu-head">
+          <h2>Оглавление</h2>
+          <button id="close-menu" aria-label="Закрыть">×</button>
+        </div>
+        <div id="chapter-list"></div>
+      </aside>
+      <div id="poster-zoom" hidden role="dialog" aria-modal="true" aria-label="Увеличенная афиша">
+        <button id="zoom-close" aria-label="Закрыть афишу">×</button><img id="zoom-image" alt="" /><span
+          id="zoom-caption"
+        ></span>
+      </div>
+      <div id="blackout" hidden aria-label="Чёрный экран"></div>
+    </main>
+    <noscript>Для показа требуется JavaScript.</noscript>
+  </body>
+</html>
