@@ -10,18 +10,14 @@ function handEngine({ start: stacks, level: { sb: small, bb: BB, ante = 0 }, uni
   const filled = (v = 0) => ids.map(() => v);
   const pot = (g) => (g.stage === 'play' ? sum(g.paid) + g.ante : sum(g.parts.slice(g.potIndex).map((p) => p.value)));
   function position(g, i) {
-    const n = g.seated.length,
-      k = (g.seated.indexOf(i) - g.seated.indexOf(g.d) + n) % n;
-    return n === 2
-      ? ['D', 'BB'][k]
-      : [
-          'D',
-          'SB',
-          'BB',
-          ...(n <= 5
-            ? ['HJ', 'CO'].slice(5 - n)
-            : ['UTG', ...['UTG+1', 'UTG+2', 'MP', 'LJ'].slice(0, n - 6), 'HJ', 'CO'])
-        ][k];
+    const n = g.seated.length;
+    if (i === g.bb) return 'BB';
+    if (i === g.sb) return n === 2 ? 'D' : 'SB';
+    if (i === g.d && !g.deadButton) return 'D';
+    const k = (g.seated.indexOf(i) - g.seated.indexOf(g.bb) + n) % n;
+    const remaining = n - 1 - Number(g.sb != null) - Number(!g.deadButton);
+    if (remaining <= 2) return ['HJ', 'CO'].slice(2 - remaining)[k - 1];
+    return ['UTG', ...['UTG+1', 'UTG+2', 'MP', 'LJ'].slice(0, remaining - 3), 'HJ', 'CO'][k - 1];
   }
   function pay(g, i, x) {
     const v = Math.min(x, g.stack[i]);
@@ -33,10 +29,11 @@ function handEngine({ start: stacks, level: { sb: small, bb: BB, ante = 0 }, uni
     able = (g) => live(g).filter((i) => g.stack[i] > 0);
   function start(h) {
     const seated = ids.filter((i) => h.start[i] > 0 && !h.sitOut?.includes(i));
-    const sb = seated.length === 2 ? h.d : next(h.d, seated),
-      bb = next(sb, seated);
+    const sb = h.deadSB ? null : seated.length === 2 ? h.d : next(h.d, seated);
+    const bb = next(sb ?? h.d, seated);
     const g = {
       d: h.d,
+      deadButton: Boolean(h.deadButton),
       seated,
       sb,
       bb,
@@ -56,11 +53,11 @@ function handEngine({ start: stacks, level: { sb: small, bb: BB, ante = 0 }, uni
     };
     // Big blind first. The BB ante is dead money: it never changes the call, raise,
     // refund or side-pot thresholds, and is awarded only with the main pot.
-    pay(g, sb, small);
+    if (sb != null) pay(g, sb, small);
     pay(g, bb, BB);
     g.ante = Math.min(ante, g.stack[bb]);
     g.stack[bb] -= g.ante;
-    g.sbPosted = g.put[sb];
+    g.sbPosted = g.put[sb] ?? 0;
     g.bbPosted = g.put[bb];
     g.pending = able(g);
     advance(g, bb);

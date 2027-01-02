@@ -2835,12 +2835,15 @@ function statsBodyHtml(p, season = seasonYear()) {
   }
   const last = mixed ? getRatingPage('points', 0, -1).find(row => row.telegram_id === p.telegram_id) : stats;
   groups[3].push([mixed ? 'Последний результат за всё время' : 'Последний результат', lastResultLabel(last || {})]);
-  const counts = getHandStats(p.telegram_id, season);
-  if (counts[0]) {
-    const rate = (n, d) => d ? `${Math.round(100 * n / d)}% (${n}/${d})` : '—';
-    groups.push([['Сыграно раздач', counts[0]], ['VPIP', rate(counts[1], counts[0])],
-      ['PFR', rate(counts[2], counts[0])], ['3-Bet', rate(counts[3], counts[4])], ['C-Bet флоп', rate(counts[5], counts[6])]]);
-  }
+  const [hands, vpip, pfr, bets, chances, cbets, flopChances] = getHandStats(p.telegram_id, season);
+  const rate = (n, d) => d ? `${Math.round(100 * n / d)}% (${n}/${d})` : '—';
+  groups.splice(1, 0, [
+    ['Записано раздач', hands],
+    ['VPIP', rate(vpip, hands)],
+    ['PFR', rate(pfr, hands)],
+    ['3-Bet', rate(bets, chances)],
+    ['C-Bet флоп', rate(cbets, flopChances)]
+  ]);
 
   const SPACER = '<tr><td colspan="2"></td></tr>';
   const body = groups

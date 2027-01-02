@@ -1248,7 +1248,7 @@
         confirmAction = null,
         gesture = null;
       const seatCoords = [[19,93],[11.8,66],[11.8,34],[19,7],[50,7],[81,7],[88.2,34],[88.2,66],[81,93],[50,93]];
-      let seats = [], setupSelected = null, guest = null, destination = null;
+      let seats = [], setupSelected = null, guest = null, destination = null, manualButton = false;
       let order,
         dealer,
         waiting = false,
@@ -1389,6 +1389,7 @@
           $('app').classList.toggle('setup', !hand);
           if (!hand) {
             const alive = order.filter((id) => !table.busted.includes(id));
+            manualButton = false;
             dealer = table.dealer || alive[0];
             setupScreen();
           } else {
@@ -1460,7 +1461,12 @@
           seats.map((id,i) => {
             const target = guest && destination === i;
             let name = id ? esc(table.players[id]) : target ? esc(guest.name) : '+';
-            const tag = (id && id === dealer ? '<span class="dealer">D</span>' : '')+ '<span class="nick">'+name+'</span>';
+            const automatic = !manualButton && dealer === table.dealer;
+            const marker = automatic && i === table.deadButtonSeat ? 'D ×'
+              : automatic && i === table.deadSBSeat ? 'SB ×'
+              : automatic && id && id === table.nextBB ? 'BB'
+              : id && id === dealer && (!automatic || table.deadButtonSeat == null) ? 'D' : '';
+            const tag = (marker ? '<span class="pos">'+marker+'</span>' : '')+ '<span class="nick">'+name+'</span>';
             const style = 'seat physical '+(i===setupSelected?'marked ':'')+(target?'target ':!id?'empty ':'')+(id&&busted.includes(id)?'folded':waitingIds.includes(id)?'waiting-seat':'');
             return btn('setupSeat:'+i,'<div class="name">'+tag+'</div><span class="seatno">'+(id&&busted.includes(id)?'Выбыл':waitingIds.includes(id)?'Ждёт ББ':id?fmt(table.stacks[id]??0):'№ '+(i+1))+'</span>'+seatMeta(id),
               style, !!(guest&&id), seatStyle(i)+' aria-label="Место '+(i+1)+' · '+(id?esc(table.players[id]):'Свободно')+'"');
@@ -1632,7 +1638,7 @@
         const last = g.log.at(-1);
         const info = last
           ? names[last.i] + ' · ' + last.title + ' / ' + streets[last.street]
-          : 'Блайнды ' + g.sbPosted + ' / ' + g.bbPosted + (g.ante ? ' · Анте ' + g.ante : '');
+          : (g.deadButton ? 'D × · ' : '') + 'Блайнды ' + (g.sb == null ? 'SB ×' : g.sbPosted) + ' / ' + g.bbPosted + (g.ante ? ' · Анте ' + g.ante : '');
         return btn('history', ico('history') + '<span>' + info + '</span>' + ico('chevron'), 'hint free');
       }
 
@@ -1661,6 +1667,8 @@
                     : pos === 'SB' || pos === 'BB'
                       ? `<span class="pos">${pos}</span>`
                       : '';
+              const physical = seats.indexOf(order[i]);
+              const dead = physical === hand.buttonSeat ? 'D ×' : physical === hand.smallSeat ? 'SB ×' : '';
               const won = g.win?.[i],
                 txt = waitingBB ? 'Ждёт ББ' : !seat
                   ? 'Выбыл'
@@ -1677,7 +1685,7 @@
               const leader = big === g.stack[i] && g.stack.filter((x) => x === big).length === 1;
               return btn(
                 'seat:' + i,
-                `<div class="name">${tag}<span class="nick">${names[i]}</span></div><div class="stack">${txt}</div>${bet ? `<span class="bet"><i></i>${bet}</span>` : ''}${leader ? '<span class="crown">' + ico('crown') + '</span>' : ''}`,
+                `<div class="name">${dead ? '<span class="pos">'+dead+'</span>' : tag}<span class="nick">${names[i]}</span></div><div class="stack">${txt}</div>${bet ? `<span class="bet"><i></i>${bet}</span>` : ''}${leader ? '<span class="crown">' + ico('crown') + '</span>' : ''}`,
                 'seat ' +
                   seatClass(i) +
                   (out ? ' folded' : '') + (waitingBB ? ' waiting-seat' : '') +
@@ -1806,7 +1814,7 @@
         let street = -1;
         sheet(
           'История · №' + hand.n,
-          `${wide('events','События турнира')}<div class="record">${names[base.sb]} · SB ${base.sbPosted} &nbsp; / &nbsp; ${names[base.bb]} · BB ${base.bbPosted} · Анте ${base.ante}</div><div class="list">${
+          `${wide('events','События турнира')}<div class="record">${base.deadButton ? 'Мёртвый дилер · ' : ''}${base.sb == null ? 'Мёртвый SB' : names[base.sb]+' · SB '+base.sbPosted} &nbsp; / &nbsp; ${names[base.bb]} · BB ${base.bbPosted} · Анте ${base.ante}</div><div class="list">${
             base.log
               .map((r, j) => {
                 const sep = street !== r.street ? ' <div class="section">' + streets[r.street] + '</div>' : '';
@@ -1934,7 +1942,7 @@
             return command('read');
           case 'dealer':
             if (table.busted.includes(v)||table.waiting?.length||!seats.includes(v)) return;
-            dealer=v; setupSelected=null; setupScreen(); break;
+            manualButton=true; dealer=v; setupSelected=null; setupScreen(); break;
           case 'setupSeat':
             chooseSetupSeat(i); break;
           case 'cancelSeat':
@@ -1948,7 +1956,7 @@
             if(guest&&destination!==null) return command('join',{id:guest.id,seat:destination+1,seats,dealer});
             break;
           case 'saveSeats':
-            return command('seating',{seats,dealer});
+            return command('seating',{seats,dealer,manualButton});
           case 'reentryList':
             return reentryList(v);
           case 'reentryConfirm':
@@ -1958,7 +1966,7 @@
             return command('reentry',{id,expectedEntryMode});
           }
           case 'deal':
-            return command('deal', { order:seatOccupied(), seats, dealer });
+            return command('deal', { order:seatOccupied(), seats, dealer, manualButton });
           case 'seatingAfter':
             return command('advance',{hold:true});
           case 'holdAfter':

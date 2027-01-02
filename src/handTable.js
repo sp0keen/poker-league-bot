@@ -62,10 +62,10 @@ function reenter(s, id, context, expectedEntryMode) {
   }
   return event;
 }
-// BB advances from the previous BB's physical seat while players are waiting.
+// BB advances from the previous BB's physical seat, including after eliminations.
 function waitingPlan(s, seats, includeImmediate = false) {
   const pending = waiting(s), last = s.handHistory?.at(-1);
-  if ((!pending.length && !includeImmediate) || !last) return null;
+  if (!last || (!pending.length && !includeImmediate && !s.tracker?.autoButton)) return null;
   const old = last.seats || Array.from({length:MAX_SEATS}, (_,i)=>last.order[i] || null);
   const prev = handEngine(last.hand).replay(last.hand);
   const anchor = old.indexOf(last.order[prev.bb]);
@@ -78,12 +78,16 @@ function waitingPlan(s, seats, includeImmediate = false) {
   const admitted = pending.includes(bb) ? bb : null;
   const participants = regular.concat(admitted ? [admitted] : []);
   if (!bb || participants.length < 2) return null;
-  const pos = seats.indexOf(bb), before = [];
-  for (let d=1;d<MAX_SEATS;d++) {
-    const id=seats[(pos-d+MAX_SEATS)%MAX_SEATS];
-    if (participants.includes(id)) before.push(id);
+  if (participants.length === 2) {
+    return { bb, dealer: participants.find(id => id !== bb), admitted };
   }
-  return { bb, dealer:participants.length === 2 ? before[0] : before[1], admitted };
+  // The old BB becomes SB. The old SB becomes the button, even on a vacant seat.
+  const buttonSeat = prev.sb == null ? last.hand.smallSeat : old.indexOf(last.order[prev.sb]);
+  const smallSeat = anchor;
+  const deadSB = !participants.includes(seats[smallSeat]);
+  const deadButton = !participants.includes(seats[buttonSeat]);
+  const dealer = deadButton ? participants.find(id => id !== bb) : seats[buttonSeat];
+  return { bb, dealer, admitted, deadSB, deadButton, buttonSeat, smallSeat };
 }
 const digest = (value) => crypto.createHash('sha256').update(value).digest('hex');
 
@@ -154,13 +158,14 @@ function checkedSeats(s, seats) {
     occupied.every((id) => all.includes(id)), 'Состав стола изменился');
   return occupied;
 }
-function saveSeats(s, seats, dealer) {
+function saveSeats(s, seats, dealer, manualButton = false) {
   check(!s.tracker?.hand, 'Рассадка меняется между раздачами');
   const order = checkedSeats(s, seats);
   check(playing(s).includes(dealer), 'Выбери дилера из играющих участников');
   s.hostSeats = seats.slice();
   s.hostDealer = dealer;
   if (s.tracker) {
+    if (manualButton || dealer !== s.tracker.dealer) s.tracker.autoButton = false;
     s.tracker.order = order;
     s.tracker.dealer = dealer;
   }
@@ -301,6 +306,7 @@ function hostView(s, availablePlayers = [], context) {
   const t = s.tracker;
   const seats = physicalSeats(s);
   const ids = t?.order || seats.filter(Boolean);
+  const plan = !t?.hand ? waitingPlan(s, seats) : null;
   return {
     revision: revision(s),
     movesRevision: movesRevision(s),
@@ -323,8 +329,10 @@ function hostView(s, availablePlayers = [], context) {
     stacks: stackSnapshot(s) || {},
     stackError: stackSnapshot(s) ? null : STACK_UNAVAILABLE,
     waiting: waiting(s),
-    nextBB: !t?.hand ? waitingPlan(s, seats)?.bb || null : null,
-    dealer: (!t?.hand ? waitingPlan(s, seats)?.dealer : null) || [t?.dealer, s.hostDealer].find(id => playing(s).includes(id)) || playing(s)[0],
+    nextBB: plan?.bb || null,
+    deadButtonSeat: plan?.deadButton ? plan.buttonSeat : null,
+    deadSBSeat: plan?.deadSB ? plan.smallSeat : null,
+    dealer: plan?.dealer || [t?.dealer, s.hostDealer].find(id => playing(s).includes(id)) || playing(s)[0],
     reentry: reentryOptions(s, context),
     roundBreak: s.hostBreak || null,
     stats: s.handStats || {},
@@ -357,11 +365,16 @@ function deal(s) {
   if (pending.length) check(plan, 'Недостаточно игроков, ожидающих большой блайнд');
   const dealer = plan?.dealer || t.dealer;
   const sitOut = pending.filter(id => id !== plan?.admitted).map(id=>t.order.indexOf(id));
-  const d = t.order.indexOf(dealer);
-  check(start[d] > 0 && !sitOut.includes(d), 'Выбери дилера из играющих участников');
+  const seats = physicalSeats(s);
+  const d = plan?.deadButton
+    ? seats.slice(0, plan.buttonSeat + 1).filter(Boolean).length - 1
+    : t.order.indexOf(dealer);
+  check(plan?.deadButton || (start[d] > 0 && !sitOut.includes(d)), 'Выбери дилера из играющих участников');
   t.hand = {
     n: (s.handHistory?.length || 0) + 1,
     d,
+    ...(plan?.deadButton ? { deadButton: true, buttonSeat: plan.buttonSeat } : {}),
+    ...(plan?.deadSB ? { deadSB: true, smallSeat: plan.smallSeat } : {}),
     start,
     unit,
     denoms,
@@ -370,12 +383,13 @@ function deal(s) {
     ...(pending.length ? {sitOut, waitingBefore:pending, waitingAfter:pending.filter(id=>id!==plan?.admitted)} : {}),
     at: Date.now()
   };
-  handEngine(t.hand).replay(t.hand);
+  const opening = handEngine(t.hand).replay(t.hand);
+  check(!plan || t.order[opening.bb] === plan.bb, 'Проверь рассадку и большой блайнд');
   t.dealer = s.hostDealer = dealer;
   if (pending.length) s.hostWaiting = t.hand.waitingAfter;
   s.hostBreak = null;
 }
-function setup(s, { order, stacks, dealer, seats }) {
+function setup(s, { order, stacks, dealer, seats, manualButton }) {
   const all = Object.keys(s.players);
   check(
     !s.tracker?.hand && Array.isArray(order) && order.length === all.length && all.every((id) => order.includes(id)),
@@ -402,7 +416,8 @@ function setup(s, { order, stacks, dealer, seats }) {
   );
   s.hostSeats = seats.slice();
   s.hostDealer = dealer;
-  s.tracker = { dealer, order, stacks: Object.fromEntries(order.map((id) => [id, snapshot[id]])), floor: s.log.length };
+  const autoButton = !manualButton && s.tracker?.autoButton && dealer === waitingPlan(s, seats)?.dealer;
+  s.tracker = { dealer, order, autoButton, stacks: Object.fromEntries(order.map((id) => [id, snapshot[id]])), floor: s.log.length };
   deal(s);
 }
 function changeStats(s, order, g, sign) {
@@ -441,8 +456,8 @@ function finish(s, by, again) {
     t.stacks[id] = g.stack[i];
   });
   // Heads up the button is the small blind. Advance the BB first, even after a knockout.
-  const button = alive.length === 2 ? e.next(e.next(g.bb, alive), alive) : e.next(h.d, alive);
-  t.dealer = t.order[button];
+  t.autoButton = true;
+  t.dealer = waitingPlan(s, physicalSeats(s))?.dealer || t.order[alive[0]];
   s.hostDealer = t.dealer;
   t.hand = null;
   t.floor = s.log.length;
@@ -497,14 +512,14 @@ function rewind(s) {
     return false;
   });
   s.hostSeats = seats || Array.from({ length: MAX_SEATS }, (_, i) => order[i] || null);
-  s.hostDealer = order[hand.d];
+  s.hostDealer = hand.deadButton ? order.find((id, i) => hand.start[i] && !hand.sitOut?.includes(i)) : order[hand.d];
   s.hostBreak = null;
   if (hand.waitingBefore) s.hostWaiting = hand.waitingAfter.slice();
   s.tracker = {
     order,
     hand,
     stacks: Object.fromEntries(order.map((id, i) => [id, hand.start[i]])),
-    dealer: order[hand.d],
+    dealer: s.hostDealer,
     floor: logIndex
   };
 }
@@ -533,7 +548,7 @@ function update(s, input, context) {
       correctKO(s,input);
       break;
     case 'seating':
-      saveSeats(s, input.seats, input.dealer);
+      saveSeats(s, input.seats, input.dealer, input.manualButton);
       break;
     case 'join':
       join(s, input, context);

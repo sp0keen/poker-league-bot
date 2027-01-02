@@ -31,6 +31,31 @@ function begin(s) {
   return { type: 'deal', order, dealer: order[0], stacks: Object.fromEntries(order.map((id) => [id, 2000])) };
 }
 
+test('dead positions follow the eliminated blinds and BB advances to the next live player', () => {
+  for (const eliminated of [[1], [2], [1, 2]]) {
+    const s = fixture(5);
+    table.update(s, begin(s));
+    const h = s.tracker.hand;
+    h.moves = [all, fold, fold, ...[1, 2].map(i => eliminated.includes(i) ? call : fold), {win:[3]}];
+    table.update(s, {type:'finish', by:Object.fromEntries(eliminated.map(i => [i, 3]))});
+    table.update(s, fromView(s));
+    const next = s.tracker.hand;
+    const engine = handEngine(next);
+    const g = engine.replay(next);
+    assert.equal(g.bb, 3);
+    assert.equal(g.actor, 4);
+    assert.equal(g.deadButton, eliminated.includes(1));
+    assert.equal(g.sb, eliminated.includes(2) ? null : 2);
+    assert.equal(engine.pot(g), eliminated.includes(2) ? 40 : 50);
+    closeByFolds(s);
+    table.update(s, fromView(s));
+    const following = s.tracker.hand;
+    assert.equal(Boolean(following.deadButton), eliminated.includes(2));
+    assert.equal(following.d, 2);
+    assert.equal(table.handView(s).bb, '104');
+  }
+});
+
 test('BB ante counts in pot and post-flop sizing but not in call, VPIP or raise size', () => {
   const h = hand([2000, 2000, 2000, 2000]);
   const e = handEngine(h),
