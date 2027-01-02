@@ -196,8 +196,8 @@ td { border-top: 1px solid var(--line); color: var(--text-2) }
   content: "";
   position: absolute; inset: 0; z-index: -1;
   background: #0b1936;
-  transform-origin: right;
-  transform: scaleX(calc(1 - var(--elapsed, 0)));
+  transform-origin: left;
+  transform: scaleX(var(--elapsed, 0));
 }
 .level-timer.running::before { transition: transform 1s linear }
 /* Короткая подпись на стыке двух панелей не сдвигает цифры. */
@@ -373,11 +373,14 @@ td { border-top: 1px solid var(--line); color: var(--text-2) }
 #sound[data-waiting] { color: var(--gold); border-color: var(--gold) }
 .ladder { display: flex; transition: transform .5s cubic-bezier(.2,.75,.2,1); --visible: 8 }
 .step { text-align: center; flex: 0 0 calc(100% / var(--count)); position: relative; color: var(--text-2) }
-.step::before { content: ""; height: .22rem; background: #2b4068; position: absolute; top: 1rem; left: 0; width: 100% }
-.step:first-child::before { left: 50%; width: 50% }
-.step:last-child::before { width: 50% }
-.step.past::before { background: #568ef1 }
-.cur::before { background: linear-gradient(90deg, #568ef1 50%, #2b4068 50%) }
+.step::before, .step::after { content: ""; height: .22rem; position: absolute; top: 1rem; left: 50%; width: 100%; pointer-events:none }
+.step::before { background: #2b4068 }
+.step::after { background: #568ef1; transform-origin:left; transform:scaleX(0) }
+.step.past::after { transform:scaleX(1) }
+.step.cur::after { transform:scaleX(var(--elapsed,0)) }
+.ladder.running .step.cur::after { transition:transform 1s linear }
+.step:last-child::before,.step:last-child::after { width:0 }
+.step .dot { z-index:1 }
 .dot {
   position: relative;
   display: grid; place-items: center;

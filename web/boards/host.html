@@ -233,7 +233,11 @@
         color: #112042;
         width: 17px;
         height: 17px;
-        line-height: 17px;
+        display: grid;
+        place-items: center;
+        line-height: 1;
+        letter-spacing: 0;
+        text-align: center;
         border-radius: 50%;
       }
       .current .pos {
@@ -250,12 +254,7 @@
         font-weight: 500;
         font-size: 13px;
       }
-      .seat.skip {
-        border: 1.5px dashed var(--gold);
-        color: var(--gold);
-      }
       .bet {
-        position: absolute;
         white-space: nowrap;
         display: flex;
         justify-content: center;
@@ -266,18 +265,6 @@
         text-shadow: 0 1px 3px #000a;
         color: white;
         pointer-events: none;
-      }
-      .bet i {
-        display: block;
-        width: 13px;
-        height: 13px;
-        border-radius: 100%;
-        background: #c64e49;
-        border: 2px dashed #ffeade;
-        box-shadow:
-          0 1px #812f2d,
-          0 2px #df8480,
-          0 3px #6b2925;
       }
       .s0,
       .s1,
@@ -307,32 +294,13 @@
       .s5 {
         left: 36.5%;
       }
-      .s0 .bet,
-      .s1 .bet,
-      .s2 .bet {
-        top: calc(100% + 6px);
-      }
-      .s4 .bet,
-      .s5 .bet,
-      .s6 .bet {
-        bottom: calc(100% + 6px);
-      }
-      .s3 .bet,
-      .s7 .bet {
-        top: calc(100% + 4px);
-        background: var(--bg);
-        border-radius: 10px;
-        padding: 1px 6px;
-      }
       .crown {
-        position: absolute;
-        top: -9px;
-        right: -5px;
+        display: inline-flex;
         color: var(--gold);
         filter: drop-shadow(0 1px 2px #000);
       }
       .crown svg {
-        height: 18px;
+        width: 1em; height: 1em;
       }
       #panel {
         min-width: 0;
@@ -340,40 +308,6 @@
         display: grid;
         gap: clamp(6px, 1.1dvh, 12px);
         align-content: end;
-      }
-      .hint {
-        width: 100%;
-        padding: 8px 11px;
-        text-align: left;
-        background: #ffcf7418;
-        color: var(--gold);
-        border: 1px solid #ffcf7440;
-        min-height: 54px;
-        font-size: 14px;
-        line-height: 1.27;
-        gap: 10px;
-        justify-content: start;
-        font-weight: 500;
-      }
-      .hint span {
-        flex: 1;
-      }
-      .hint svg {
-        color: var(--gold);
-        width: 19px;
-      }
-      .hint.pending {
-        background: #43d5ac18;
-        color: var(--green);
-        border-color: var(--green);
-      }
-      .hint.free {
-        background: var(--surface);
-        color: var(--text-2);
-        border-color: var(--line);
-      }
-      .hint.free svg {
-        color: var(--blue);
       }
       .turn {
         min-height: clamp(49px, 7dvh, 70px);
@@ -545,6 +479,8 @@
         min-width: 0;
         height: 48px;
       }
+      .finish .row .undo-square {flex:0 0 46px; width:46px; height:46px}
+      .finish .undo-square svg {width:23px;height:23px}
       .finish .row button {
         flex: 1;
       }
@@ -704,11 +640,6 @@
         #app {
           --pad: 10px;
         }
-        .hint {
-          font-size: 13px;
-          min-height: 46px;
-          padding: 5px 9px;
-        }
         .table {
           margin: 4px 0 7px;
         }
@@ -754,9 +685,6 @@
         }
         .tools svg {
           width: 15px;
-        }
-        .hint {
-          gap: 6px;
         }
         .deal {
           font-size: 14px;
@@ -894,7 +822,6 @@
       .nick,
       .who,
       .next,
-      .hint span,
       .finish .sizes button,
       .stats b {
         white-space: nowrap;
@@ -915,11 +842,6 @@
       }
       .turn > div:last-child {
         flex: none;
-      }
-      .hint span {
-        white-space: normal;
-        max-height: 3.85em;
-        overflow: auto;
       }
       .setup .table {
         display: block;
@@ -984,18 +906,6 @@
       .s8 {
         bottom: 26%;
       }
-      .s9 .bet,
-      .s8 .bet,
-      .count9.s3 .bet,
-      .count10.s3 .bet,
-      .count10.s7 .bet {
-        bottom: 0;
-        top: auto;
-        background: var(--bg);
-        transform: translateY(60%);
-        padding: 0 6px;
-        border-radius: 10px;
-      }
       .seat.count10,
       .seat.count9 {
         height: clamp(39px, 16cqh, 65px);
@@ -1041,12 +951,12 @@
       }
       .pot { z-index: 0; position: relative; }
       .pot .amount { font-size: clamp(25px, 8.5cqw, 38px); margin: 2px 0 5px }
-      .pot .blinds { font-size: clamp(11px,3.3cqw,14px); margin-top: 5px }
+      .pot .blinds, .setup-center .blinds { font-size: clamp(11px,3.3cqw,14px); margin: 3px 0; white-space: nowrap }
       .board-cards { display:flex; gap:1.15cqw; justify-content:center; align-items:center; }
       .board-card {
-        width: 9.55cqw; max-width: 46px; aspect-ratio:284/410;
+        width: 8.4cqw; max-width: 46px; aspect-ratio:284/410;
         background:url('/t/assets/img/host-card.jpg') 84.33% 47.36% / 264.09% 182.93% no-repeat;
-        border-radius:1cqw; box-shadow:0 2px 5px #03130d89,0 0 0 .45px #fff;
+        border-radius:1px; box-shadow:0 2px 5px #03130d89,0 0 0 .45px #fff;
       }
       .seat.physical {
         width:23.2%; max-width:156px; min-height:38px; height:clamp(38px, 15cqh, 65px);
@@ -1062,25 +972,139 @@
       .setup .seat.physical.drop-target { outline:3px solid var(--mint); outline-offset:2px; }
       .seat.physical .name { font-size:clamp(12px,4.0cqw,16px); }
       .seat.physical .stack { font-size:clamp(11px,3.6cqw,16px); }
-      .seat.physical .bet { bottom:auto; top:calc(100% - 1px); font-size:12px; line-height:17px;
-        background:var(--bg); color:var(--gold); border-radius:9px; padding:0 5px; }
-      .seat.physical.lower .bet { top:auto; bottom:calc(100% - 1px); }
-      .seat.physical .bet i { width:10px;height:10px; }
+      .seat.physical .bet {
+        position:absolute;
+        font-size:clamp(11px,3.3cqw,14px); line-height:1.15;
+        color:var(--gold); font-variant-numeric:tabular-nums;
+        background:var(--bg); border-radius:10px; padding:3px 5px;
+      }
+      .seat.physical .bet {
+        left:var(--bet-x); top:var(--bet-y);
+        transform:translate(var(--bet-shift-x),var(--bet-shift-y));
+        border:1px solid var(--border);
+        z-index:1;
+      }
+      .seat.physical .stack {display:flex;align-items:center;justify-content:center;flex-direction:column;max-width:100%;gap:1px}
+      .seat.physical .chip-value {display:inline-flex;align-items:center;gap:2px;white-space:nowrap}
+      .seat.physical .stack-bb {display:block;font-size:.73em;font-weight:550;color:var(--text-2);white-space:nowrap}
+      .seat.physical .seatno {line-height:1.04;white-space:normal;max-width:100%}
+      .setup .seat.physical .seatno {font-size:clamp(9px,2.7cqw,11px)}
+      .seat[data-bet-side="right"] {
+        --bet-x:100%; --bet-y:50%; --bet-shift-x:-4px; --bet-shift-y:-50%;
+        --bet-padding:2px 6px 2px 2px;
+      }
+      .seat[data-bet-side="left"] {
+        --bet-x:0%; --bet-y:50%; --bet-shift-x:calc(-100% + 4px); --bet-shift-y:-50%;
+        --bet-padding:2px 2px 2px 6px;
+      }
+      .seat[data-bet-corner="bottom"] {
+        --bet-y:100%; --bet-shift-y:-50%;
+      }
+      .seat[data-bet-corner="top"] {
+        --bet-y:0%; --bet-shift-y:-50%;
+      }
+      .seat[data-bet-corner][data-bet-side="right"] {--bet-shift-x:-50%}
+      .seat[data-bet-corner][data-bet-side="left"] {--bet-shift-x:-50%}
+      .seat[data-bet-side="bottom"] {
+        --bet-x:50%; --bet-y:100%; --bet-shift-x:-50%; --bet-shift-y:-5px;
+        --bet-padding:2px 2px 7px;
+      }
+      .seat[data-bet-side="top"] {
+        --bet-x:50%; --bet-y:0%; --bet-shift-x:-50%; --bet-shift-y:calc(-100% + 5px);
+        --bet-padding:7px 2px 2px;
+      }
+      #app:not(.setup) .seat.physical {
+        height:clamp(50px,16.3cqh,73px); padding:2px; gap:1px;
+        top:clamp(25px, var(--y), 100% - 25px);
+      }
+      #app:not(.setup) .seat.physical .name { line-height:1.1; }
+      #app:not(.setup) .seat.physical {gap:3px}
+      #app:not(.setup) .seat.physical .bet {padding:2px 4px}
+      #app:not(.setup) .seat.physical:has(.bet) {
+        padding:var(--bet-padding);
+      }
+      .seat.physical .name {min-width:0}
+      .seat.physical .nick {min-width:0}
+      .seat.physical .bet {font-size:clamp(10px,3cqw,13px)}
+
+      .pot .board-card {width:min(6cqw, 34px)}
+      .pot .board-cards {gap:2px}
+      @container (height < 350px) {
+        #app:not(.setup) .seat.physical .name,
+        #app:not(.setup) .seat.physical .stack,
+        #app:not(.setup) .seat.physical .bet { font-size:11px; }
+      }
+      @container (height < 310px) {
+        .pot .street, .pot .blinds {font-size:11px;line-height:1.1}
+        .pot .amount {font-size:23px;margin:1px 0 2px}
+        .pot .blinds {margin:2px 0}
+        .pot .board-card {width:min(5.5cqw, 18px)}
+        .pot .board-cards {gap:2px}
+        .seat.physical .bet {padding:2px;font-size:10px}
+      }
+      .seat.physical .bet svg {width:1em;height:1em;flex:none}
+      .seat.physical .bet {gap:1px}
+      @container (width < 400px) {
+        .seat.physical .bet {padding-inline:2px}
+        .seat.physical .bet svg {width:.9em;height:.9em}
+        .pot .board-card {width:5.5cqw}
+      }
+      @container (width < 330px) {
+        .seat.physical .bet {padding-inline:1px}
+        .seat[data-bet-side="right"]:not([data-bet-corner]) {
+          --bet-shift-x:-8px; --bet-padding:2px 10px 2px 2px;
+        }
+        .seat[data-bet-side="left"]:not([data-bet-corner]) {
+          --bet-shift-x:calc(-100% + 8px); --bet-padding:2px 2px 2px 10px;
+        }
+        .pot .board-card {width:4.7cqw}
+        .pot .amount {font-size:20px}
+        .pot .blinds {font-size:10px}
+      }
+      .seat.physical[aria-disabled=true] {cursor:default}
+      .seat.physical.award-eligible:not(.current) {outline:1px solid var(--mint);outline-offset:1px}
+      .seat.physical.reentry-eligible {cursor:pointer;opacity:.82}
+      .seat.physical.reentry-eligible:active {outline:1px solid var(--mint)}
+      .seat.physical.waiting-seat .stack small {font-size:10px;line-height:1;color:var(--gold)}
+      #app:not(.setup) .seat.physical {touch-action:none}
+      #app:not(.setup) .seat.physical.live-empty,.setup .table .seat.physical.empty {
+        width:clamp(38px,14%,70px);height:clamp(32px,10cqh,48px);min-height:32px;
+        opacity:.65;background:var(--bg);border:1px dashed var(--border);color:var(--blue);gap:0;box-shadow:none
+      }
+      #app:not(.setup) .seat.physical.live-empty {font-size:20px; padding:0;line-height:1;visibility:visible;transition:opacity 160ms ease,visibility 160ms,border-color 120ms ease,outline-color 120ms ease}
+      #app:not(.setup) .seat.physical.live-empty[hidden] {display:flex!important;opacity:0;visibility:hidden;pointer-events:none}
+      #app:not(.setup) .seat.physical.live-empty.drop-allowed {border-color:var(--mint);opacity:1}
+      #app:not(.setup) .seat.physical.live-empty.drop-target {outline:2px solid var(--mint);opacity:1}
+      #app:not(.setup) .seat.physical.live-dragging {
+        z-index:20;pointer-events:none;opacity:.94;will-change:transform;transform:translate(calc(-50% + var(--dx, 0px)),calc(-50% + var(--dy, 0px)))
+      }
+      .seat.physical[aria-disabled=true]:active {filter:none}
       .seat.physical.empty { background:var(--bg); border:1px dashed var(--border); color:var(--blue); box-shadow:none; }
       .seat.physical.marked { border:1px solid var(--blue); background:var(--control-active); color:white;box-shadow:0 0 0 3px #81bdff33 }
       .seat.physical.target { background:var(--control-active); color:white; border-color:var(--blue) }
       .seatno { color:var(--dim); font-size:11px;font-weight:600 }
       .target .seatno { color:white }
       .setup .table {display:flex; overflow:visible; container-type:size; height:auto; align-self:stretch }
-      .setup .table .seat { min-height:40px;padding:3px; }
+      .setup .table .seat { min-height:46px;padding:3px; }
       .setup .setup-center { text-align:center; pointer-events:none; z-index:0; color:white; padding:6px; }
       .setup-center strong { font-size:clamp(19px,6cqw,27px); display:block }
       .setup-center small {color:var(--text-2);}
       .setup .setup-actions { display:grid;gap:8px; }
+      #panel:has(> .undo-overlay) {position:relative;overflow:visible!important}
+      #panel > .undo-overlay {position:absolute;z-index:6;top:-25px;right:-3px;width:38px;height:38px;min-height:38px;padding:0;border-radius:11px;background:var(--surface);box-shadow:0 3px 12px #0005;border:1px solid var(--border)}
+      #panel > .undo-overlay svg {width:22px;height:22px}
+      @media(max-width:849px),(max-height:549px){.setup #panel:has(> .undo-overlay) > .setup-actions{min-height:0;max-height:calc(clamp(220px,34dvh,290px) - 20px);overflow-y:auto}}
+      .pause-panel .row .undo-square {flex:0 0 42px;width:42px;height:42px;padding:0}
+      .pause-panel .undo-square svg {width:23px;height:23px}
       @media (max-width:849px), (max-height:549px) {
-        #app.setup { grid-template-rows:auto minmax(198px,1fr) clamp(220px,34dvh,290px); }
-        .setup #panel { overflow-y:auto; align-content:start; padding-top:6px; }
+        #app.setup { grid-template-rows:auto minmax(198px,1fr) auto; }
+        .setup #panel { max-height:clamp(220px,34dvh,290px); overflow-y:auto; align-content:start; padding-top:6px; }
       }
+      .setup .reentry-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+      .setup .reentry-grid button:only-child {grid-column:1/-1}
+      .setup .reentry-grid button {overflow-wrap:anywhere;min-width:0}
+      .setup .reentry-grid .selected {color:var(--mint);border-color:var(--mint)}
+      .setup .seat.physical:disabled {opacity:1}
       .setup .setup-actions p { margin:2px 0; }
       .setup .row button { flex:1; min-width:0; }
       .setup .setup-actions .wide { margin:0; }
@@ -1094,17 +1118,43 @@
       .setup .join-row { display:flex;gap:7px; }
       .setup .join-row button {flex:1}
       .search-field, #amount {width:100%;padding:12px;background:var(--bg);border:1px solid var(--border);border-radius:12px;margin:8px 0;color:white;font-size:18px}
-      .extra-sizes {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin:12px 0}
-      .extra-sizes button {display:flex;flex-direction:column;gap:3px;line-height:1.1;min-height:55px;padding:6px}
-      .extra-sizes small {font-size:12px}
-      .extra-sizes b {font-size:17px}
-      .sizes.host-quick {grid-template-columns:repeat(3,minmax(0,1fr))}
-      .sizes.host-quick button {height:clamp(46px,7.2dvh,64px)}
-      .sizes.host-quick button:last-child {font-size:17px}
-      .history-row {display:flex;gap:8px;align-items:center;}
-      .history-row .hint {min-width:0; flex:1; min-height:43px; padding:6px 9px; font-size:13px}
-      .history-row .hint span {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-      .history-row .soft:not(.hint) {flex:0 0 auto;min-height:43px;padding:0 12px;}
+      .wager {display:grid;grid-template-columns:minmax(0,1fr) 38px 38px;gap:6px;align-items:center}
+      .wager .turn {grid-column:1;grid-row:1;min-width:0;min-height:38px;display:flex;align-items:center;justify-content:space-between;gap:6px;padding:0 2px}
+      .wager .turn > .row {display:flex;flex:1;min-width:0;gap:5px;align-items:center}
+      .wager .turn .label {flex:none;padding:3px 4px;font-size:10px}
+      .wager .turn .who {max-width:none;min-width:0;flex:1;font-size:clamp(16px,4.6vw,24px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
+      .wager .time {flex:none;gap:3px;font-size:14px;white-space:nowrap;font-variant-numeric:tabular-nums}
+      .wager .time svg {width:14px;height:14px;flex:none}
+      .wager #clock {min-width:5ch;text-align:right;font-variant-numeric:tabular-nums}
+      .pad {grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+      .pad button {min-width:0;padding:5px 3px;font-size:clamp(18px,5.1vw,25px)}
+      .pad .confirm-bet {background:#42d7aa20;color:var(--mint);border:1px solid #42d7aa80;box-shadow:inset 0 1px #ffffff18;gap:3px}
+      .pad .confirm-bet strong {font-size:clamp(17px,4.8vw,25px);line-height:1.04;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+      .pad .confirm-bet small {font-size:clamp(11px,3vw,14px);line-height:1.04;white-space:nowrap;font-variant-numeric:tabular-nums}
+      @media(max-width:350px){.wager{grid-template-columns:minmax(0,1fr) 34px 34px;gap:4px}.wager .time svg{display:none}.wager .turn{gap:4px}.pad{gap:5px}.pad button{font-size:18px}}
+      .wager .track {grid-column:1/-1;grid-row:2;margin:0 6px}
+      .wager .more {grid-column:2;grid-row:1}
+      .wager .more, .wager .undo-square {width:100%;height:38px;min-height:38px;border-radius:10px}
+      .wager .undo-square svg {width:23px;height:23px}
+      .turn > .row:first-child {min-width:0}
+      .turn > .row:last-child {flex:none}
+      .turn .who {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+      .wager .more {gap:3px}
+      .wager .more span {width:5px;height:5px;border-radius:50%;background:currentColor}
+      .wager .track {position:relative;height:58px;display:flex;align-items:flex-start}
+      .wager .ticks {position:absolute;inset:0 10px;display:flex;justify-content:space-between;pointer-events:none}
+      .wager .ticks:before {content:'';position:absolute;left:0;right:0;top:16px;height:2px;background:var(--border)}
+      .wager .ticks span {position:relative;width:0;color:var(--text-2);font-size:clamp(10px,2.8vw,11.5px);font-weight:600}
+      .wager .ticks span:before {content:'';position:absolute;top:11px;left:-1px;width:2px;height:12px;background:currentColor;border-radius:1px}
+      .wager .ticks b {position:absolute;top:30px;left:0;transform:translateX(-50%);white-space:nowrap;line-height:1.04;text-align:center;opacity:.76}
+      .wager .ticks .unavailable {opacity:.55}
+      @media(max-width:350px){.wager .ticks span:last-child b {font-size:10px}}
+      .wager .ticks span:last-child {color:var(--gold)}
+      .wager input {position:relative;width:100%;margin:0;height:34px;appearance:none;-webkit-appearance:none;background:transparent;border:0;touch-action:none;cursor:pointer}
+      .wager input::-webkit-slider-thumb {-webkit-appearance:none;width:20px;height:20px;background:var(--mint);border-radius:50%;border:2px solid white;box-shadow:0 1px 5px #0008}
+      .wager input::-moz-range-thumb {width:16px;height:16px;background:var(--mint);border-radius:50%;border:2px solid white}
+      .wager input:disabled {opacity:.4}
+      #amount {width:100%;padding:12px;border-radius:12px;background:var(--control);font-size:20px;margin:8px 0}
       .waiting-seat {border-color:var(--gold);color:var(--gold)}
       .waiting-seat .stack,.waiting-seat .seatno {color:var(--gold)}
       .seat-meta {display:flex;justify-content:center;gap:4px;color:var(--dim);font-size:10px;font-weight:600;white-space:nowrap;line-height:1.15;margin-top:3px}
@@ -1133,11 +1183,8 @@
       .sheet-stack label {flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
       .sheet-stack input {width:105px;background:var(--control);border-radius:10px;padding:10px}
       @media(max-height:700px){.seat.physical{height:clamp(35px,15cqh,47px)}.seat.physical .stack{font-size:11px}.setup .setup-actions{gap:4px}.setup .setup-actions button{min-height:38px}.pot .blinds{margin-top:3px}.pot .amount{font-size:25px}}
-      @media(max-width:350px){.seat.physical .name{font-size:11px}.board-card{width:9cqw}.extra-sizes{gap:4px}.extra-sizes button{padding:4px}.extra-sizes small{font-size:10px}.history-row .soft:not(.hint){padding:0 8px}}
 
 
-      .denom-keys { display:grid; grid-template-columns:repeat(auto-fit,minmax(45px,1fr)); gap:6px; margin:9px 0; }
-      .denom-keys button { min-width:0; font-size:clamp(11px,3.8vw,15px); padding:7px 3px; white-space:nowrap; }
       .turn .next { display:flex; color:var(--dim); }
       .turn .label { letter-spacing:.08em; }
       .seat .name { color:inherit; }
@@ -1154,8 +1201,12 @@
       .header::after { top:calc(100% - 9px); height:16px; background-size:160px 16px; }
       #nav { gap:4px; }
       .brand .logo { flex:none; }
-      .brand .word { display:none; }
-      @media(min-width:480px) { .brand .word { display:inline; } }
+      .brand .word { margin-left: .2em; }
+      @media(max-width:479px) {
+        .header .brand { gap: 4px; padding-right: 6px; }
+        .brand-name { font-size: 14px; line-height: 1.05; letter-spacing: -.3px; text-align: center; }
+        .brand .word { display: block; margin: 0; font-size: 12px; }
+      }
       @media(max-width:365px) {
         .brand { font-size:16px; }
         .brand .logo { width:24px; height:24px; }
@@ -1163,8 +1214,26 @@
         header .icon { width:32px; }
       }
       @media(max-width:849px) {
+        .header { min-height: 54px; padding-block: 4px 9px; gap: 4px; }
+        .header > .row:first-child { flex: 1; min-width: 0; gap: 0; }
+        .header .deal {
+          flex: 1; min-width: 0; margin: 0; padding: 0 2px;
+          display: flex; flex-direction: column; align-items: center;
+          justify-content: center; text-align: center; gap: 4px;
+          font-size: 13px; line-height: 1.2;
+        }
+        .header .deal #levelClock {
+          margin: 0; padding: 0; min-height: 0; height: auto;
+          font-size: clamp(10px, 2.8vw, 12px); line-height: 1.2; text-align: center;
+        }
+        .header #nav .icon { width: 32px; height: 32px; min-height: 0; padding: 0; }
+        .header #nav .icon svg { width: 18px; height: 18px; }
         #panel { background:var(--surface); border:1px solid var(--line); border-radius:1.25rem; padding:10px; box-shadow:var(--surface-shadow); }
         .setup #panel { padding:10px; }
+      }
+      @media(max-width:365px) {
+        .header #nav .icon { width: 28px; height: 30px; }
+        .header .deal { font-size: 12px; }
       }
       @media(max-height:700px) { #panel { padding:6px; } }
     </style>
@@ -1175,7 +1244,7 @@
         <div class="row">
           <div class="brand">
             <span class="logo"><svg viewBox="0 0 64 72" fill="currentColor"><path d="M32 2C26 14 4 26 4 43c0 9 7 16 15.5 16 5 0 9-2.4 11-6-.6 6-3 11-8.5 15h20c-5.5-4-7.9-9-8.5-15 2 3.6 6 6 11 6C53 59 60 52 60 43 60 26 38 14 32 2z"/></svg></span>
-            STRC<span class="word">Poker</span>
+            <span class="brand-name">STRC<span class="word">Poker</span></span>
           </div>
           <div class="deal" id="deal"></div>
         </div>
@@ -1231,17 +1300,18 @@
       let undo = [],
         buzz = true,
         started = Date.now();
-      let skip = [],
-        g,
+      let g,
         base,
         toastId,
         draft = null,
         winners = [],
-        num = '',
         editing = null,
         confirmAction = null,
         gesture = null;
-      const seatCoords = [[19,93],[11.8,66],[11.8,34],[19,7],[50,7],[81,7],[88.2,34],[88.2,66],[81,93],[50,93]];
+      const seatCoords = [
+        [19,93], [11.8,66], [11.8,34], [19,7], [50,7],
+        [81,7], [88.2,34], [88.2,66], [81,93], [50,93]
+      ];
       let seats = [], setupSelected = null, guest = null, destination = null, manualButton = false;
       let order,
         dealer,
@@ -1249,15 +1319,27 @@
         saving = false,
         queue = null,
         blocked = false;
-      let autoTimer, holdAfter = false, manualReview = false;
+      const selectedReentries = new Set();
+      let autoTimer, manualReview = false, advanceFailed = false, seatEditMode = false;
+      const isPlayer=()=>table?.role==="player";
+      const ownTurn=()=>!isPlayer()||(g?.stage==="play"&&String(order[g.actor])===String(table.playerId));
       function scheduleAdvance() {
         clearTimeout(autoTimer);
-        if (!hand || base?.stage !== 'done' || paused() || manualReview || blocked || waiting || saving || queue) return;
+        if(isPlayer())return;
+        if (!hand || base?.stage !== 'done' || paused() || manualReview || advanceFailed || blocked || waiting || saving || queue) return;
         autoTimer = setTimeout(() => {
           if ($('sheet').open || document.hidden) {scheduleAdvance();return;}
-          if (hand && base.stage==='done' && !paused() && !blocked && !waiting && !saving)
-            command('advance',{hold:holdAfter});
-        }, 1200);
+          if (hand && base.stage==='done' && !paused() && !blocked && !waiting && !saving && !queue)
+            advanceCompleted();
+        }, 250);
+      }
+      async function advanceCompleted() {
+        const ok = await command('advance');
+        if (!ok && !blocked && hand && base?.stage==='done') {
+          advanceFailed=true;
+          render();
+        }
+        return ok;
       }
       const token = location.hash.slice(1);
       try {
@@ -1268,18 +1350,17 @@
           localStorage.setItem('league-gestures', JSON.stringify({ buzz }));
         } catch {}
       }
-      const paused = () => table?.timer?.pausedRemainingMs != null;
+      const paused = () => !table?.timer?.seating && table?.timer?.pausedRemainingMs != null;
       function timerButton() {
-        if (!table?.timer) return '';
-        const p = paused();
-        return btn(p ? 'resume' : 'pause', ico(p ? 'resume' : 'pause'), 'icon timer-toggle', false,
-          'aria-label="' + (p ? 'Продолжить игру' : 'Пауза игры') + '" title="' + (p ? 'Продолжить игру' : 'Пауза игры') + '" aria-pressed="' + p + '"');
+        if (isPlayer() || !table?.timer || table.timer.seating || paused()) return '';
+        return btn('pause', ico('pause'), 'icon timer-toggle', false,
+          'aria-label="Пауза игры" title="Пауза игры"');
       }
       function titleWithTimer(title) {
         $('deal').textContent = title;
         if (table?.timer) {
-          const el = document.createElement('button');
-          el.className='level-access';el.id='levelClock';el.dataset.a='levelPanel';el.setAttribute('aria-label','Уровни блайндов и re-entry');
+          const el = document.createElement(isPlayer()?'span':'button');
+          el.className='level-access';el.id='levelClock';if(!isPlayer())el.dataset.a='levelPanel';el.setAttribute('aria-label','Уровни блайндов и re-entry');
           $('deal').append(el);clock();
         }
       }
@@ -1295,19 +1376,18 @@
       function levelPanel(){
         const current=table.levels[table.blindLevel], next=table.levels[table.blindLevel+1];
         sheet('Блайнды и таймер','<div class="tourney-metrics"><div>Уровень '+(table.blindLevel+1)+'/'+table.levels.length+'<strong id="levelSheetClock">'+(table.timer?clockText(table.timer.pausedRemainingMs??table.timer.levelEndsAt-Date.now()):'—')+'</strong></div><div>Следующий уровень<strong>'+levelText(next)+'</strong></div><div>До закрытия RE<strong id="reSheetClock">'+reentryRemaining()+'</strong></div><div>Резерв RE<strong>'+(table.reserve==null?'—':table.reserve+' стеков')+'</strong></div></div>'+
-          row(btn('levelNext','Следующий уровень','primary',!next),btn('levelUndo','Отменить уровень','soft',!table.canUndoLevel))+
+          row(btn('levelNext','Следующий уровень','primary',!next))+
           '<p class="tourney-foot">Текущая раздача сохраняет свои блайнды. Новый уровень действует со следующей.</p><div class="tourney-level-row"><span>№</span><span>SB / BB</span><span>Анте</span><span>RE</span></div>'+
-          table.levels.map((l,i)=>'<div class="tourney-level-row '+(i===table.blindLevel?'now':i===table.blindLevel+1?'next-lv':'')+'"><b>'+(i+1)+'</b><span>'+levelText(l)+'</span><span>'+fmt(l.ante||0)+'</span><span>'+(i<=table.lastRebuyLevel?'Открыт':'Закрыт')+'</span></div>').join('')+wide('close','К столу'));
+          table.levels.map((l,i)=>'<div class="tourney-level-row '+(i===table.blindLevel?'now':i===table.blindLevel+1?'next-lv':'')+'"><b>'+(i+1)+'</b><span>'+levelText(l)+'</span><span>'+fmt(l.ante||0)+'</span><span>'+(i<=table.lastRebuyLevel?'Открыт':'Закрыт')+'</span></div>').join(''));
       }
       function eventsPanel(){
         const rows=(table.log||[]).slice().reverse().map(e=>{
           const name=esc(table.players[e.id]||'Игрок'),by=e.by?esc(table.players[e.by]||'Игрок'):'Без KO';
-          const title=e.type==='BUST'?name+' выбыл':e.type==='REBUY'?name+' · Re-entry':e.type==='JOIN'?name+' присоединился':e.type==='KO_EDIT'?'Исправлен KO: '+name:'Уровень '+e.sb+'/'+e.bb;
+          const title=e.type==='SEAT_MOVE'?name+' пересел(а) '+(e.from+1)+' → '+(e.to+1):e.type==='BUST'?name+' выбыл':e.type==='REBUY'?name+' · Re-entry':e.type==='JOIN'?name+' присоединился':e.type==='KO_EDIT'?'Исправлен KO: '+name:'Уровень '+e.sb+'/'+e.bb;
           return '<div class="tourney-action"><div><b>'+title+'</b><small>'+new Date(e.at).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})+(['BUST','KO_EDIT'].includes(e.type)?' · '+(e.by?'KO: '+by:by):'')+'</small></div>'+
-            (e.type==='BUST'?btn('koEdit:'+e.index,'KO','soft',false):'')+'</div>';
+            (!isPlayer()&&e.type==='BUST'?btn('koEdit:'+e.index,'KO','soft',false):'')+'</div>';
         }).join('');
-        sheet('События турнира','<p>Исправление KO не изменяет фишки и результат банка.</p>'+rows+
-          btn('undoEvent','Отменить последнее событие','wide soft',!table.canUndoEvent||paused())+wide('close','К столу','primary'));
+        sheet('События турнира','<p>Исправление KO не изменяет фишки и результат банка.</p>'+(rows||'<p>Пока нет событий.</p>'));
       }
       function editKO(i){
         const e=table.log.find(x=>x.index===i&&x.type==='BUST');if(!e)return;
@@ -1317,7 +1397,7 @@
       }
       function hostTransfer(){
         sheet('Передать хост','<p>Новый хост получит управление, твой доступ к пульту будет отозван.</p>'+
-          ((table.hostCandidates||[]).map(id=>wide('hostPick:'+id,esc(table.players[id])+(table.busted.includes(id)?' · выбыл':''))).join('')||'<p>Нет доступных игроков.</p>')+wide('close','Отмена'));
+          ((table.hostCandidates||[]).map(id=>wide('hostPick:'+id,esc(table.players[id])+(table.busted.includes(id)?' · выбыл':''))).join('')||'<p>Нет доступных игроков.</p>'));
       }
       function summaryPanel(){
         const final=!!table.canFinalize;
@@ -1325,13 +1405,13 @@
         sheet(final?'Итоги турнира':'Сводка турнира','<div class="tourney-metrics"><div>Общий банк<strong>'+fmt(table.invested??table.total)+'</strong></div><div>Всего раздач<strong>'+table.count+'</strong></div></div>'+
           '<div class="tourney-result head"><span>#</span><b>Игрок</b><span>KO</span><span>RE</span><span>Очки</span><span>Приз</span></div>'+rows+
           '<p class="tourney-foot">'+(final?(table.isLeagueOwner?'Результат сохранится в статистику.':'Результат будет отправлен владельцу лиги на подтверждение.'):'Финальные места и очки будут рассчитаны после последнего вылета.')+'</p>'+
-          btn('finishGame','Завершить турнир','wide primary',!final||!!hand||paused())+(!final?wide('abortGame','Прервать турнир','soft warn'):'')+wide('close','К столу'));
+          (final?btn('finishGame','Завершить турнир','wide primary',!!hand||paused()):wide('abortGame','Прервать турнир','soft warn')));
       }
       function pausePanel() {
         $('app').classList.toggle('paused', paused());
         if (!paused()) return false;
         $('panel').innerHTML = '<div class="pause-panel"><strong>Игра на паузе</strong><p>Блайнды и действия остановлены.<br>Стол и банк сохранены.</p>' +
-          wide('resume', ico('resume') + ' Продолжить игру', 'primary') + '</div>';
+          wide('resume',ico('resume')+' Продолжить игру','primary') + '</div>'+overlayUndo(canUndoOnPause());
         return true;
       }
       async function request(command) {
@@ -1358,22 +1438,25 @@
           : 'Связь с ботом прервалась. Проверь последнее действие после обновления.';
         sheet('Пульт остановлен', '<p>' + esc(message) + '</p>' + wide('refresh', 'Загрузить с сервера', 'primary'));
       }
-      async function command(type, extra = {}) {
+      async function command(type, extra = {}, deferSetup = false, synchronized = null) {
         if (waiting) return false;
         if (saving || queue) {note('Сохраняем ход. Подожди секунду.');return false;}
         waiting = true;
         clearTimeout(autoTimer);
         try {
-          const data = await request({ type, ...extra });
+          const data = synchronized || await request({ type, ...extra });
           if(data.terminal){blocked=true;hand=null;closeSheet();$('app').classList.add('setup');$('panel').innerHTML='<div class="pause-panel"><strong>'+esc(data.message)+'</strong>'+wide('board','Открыть общее табло','primary')+'</div>';$('nav').innerHTML=icon('board','Табло');return true;}
-          if (type==='rewind'||(type==='undo-event'&&data.hand&&data.hand.n<(hand?.n||table.count+1))) {manualReview=true;holdAfter=false;}
-          else if (['advance','finish','next','deal','void'].includes(type)) {manualReview=false;holdAfter=false;}
+          if (type==='rewind'||(['undo-event','undo-last'].includes(type)&&data.hand&&data.hand.n<(hand?.n||table.count+1))) {manualReview=true;}
+          else if (['advance','finish','next','deal','void','restart-hand'].includes(type)) {manualReview=false;}
           blocked = false;
+          advanceFailed = false;
           closeSheet();
           table = data;
+          if (type !== 'reentry') selectedReentries.clear();
+          const preserveUndo = ['level','undo-last','move-seat'].includes(type) && hand && data.hand?.n===hand.n && JSON.stringify(data.hand.moves)===JSON.stringify(hand.moves);
           hand = data.hand;
-          undo = [];
-          skip = [];
+          if (!preserveUndo) undo = [];
+          seatEditMode=false;
           winners = [];
           order = table.order.slice();
           seats = table.seats.slice();
@@ -1385,7 +1468,7 @@
             const alive = order.filter((id) => !table.busted.includes(id));
             manualButton = false;
             dealer = table.dealer || alive[0];
-            setupScreen();
+            if (!deferSetup) setupScreen();
           } else {
             engine = handEngine(hand);
             ({ start, position, options, replay, perform, presets } = engine);
@@ -1401,6 +1484,7 @@
         } finally {
           waiting = false;
           scheduleAdvance();
+          if(syncPending && !checkingTimer) queueMicrotask(syncHost);
         }
       }
       // Fast local feedback, serialized writes. The server replays each complete action list.
@@ -1416,7 +1500,7 @@
             queue = null;
             table = await request({ type: 'moves', moves });
             if (!queue && hand.moves === moves) hand = table.hand;
-            if (!queue && table.canRewind && !moves.length) {
+            if (!queue && table.canUndoLast && !moves.length) {
               const backButton = document.querySelector('#panel [data-a="undo"]');
               if (backButton) backButton.disabled = false;
             }
@@ -1428,31 +1512,61 @@
           saving = false;
           $('app').classList.remove('saving');
           scheduleAdvance();
+          if(syncPending && !checkingTimer) queueMicrotask(syncHost);
         }
       }
       function seatStyle(i) {
         const [x,y] = seatCoords[i];
-        return 'style="--x:' + x + '%;--y:' + y + '%"';
+        const side = x < 50 ? 'right' : x > 50 ? 'left' : y < 50 ? 'bottom' : 'top';
+        const corner = x !== 50 && (y === 7 || y === 93);
+        return 'style="--x:' + x + '%;--y:' + y + '%" data-bet-side="'+side+'"'+(corner?' data-bet-corner="'+(y<50?'bottom':'top')+'"':'');
       }
       function seatOccupied() { return seats.filter(Boolean); }
+      function tableBlinds(level) {
+        return '<div class="blinds">'+fmt(level.sb)+' / '+fmt(level.bb)+' · Анте '+fmt(level.ante || 0)+'</div>';
+      }
+      function stackMarkup(chips, leader=false) {
+        const bb = table.level?.bb;
+        const depth = Number.isFinite(chips) && Number.isFinite(bb) && bb > 0 ? chips / bb : null;
+        const label = depth === null ? '' : depth > 0 && depth < 0.1 ? '&lt;0,1' : fmt(Math.round(depth*10)/10);
+        return '<span class="chip-value">'+(leader?'<span class="crown">'+ico('crown')+'</span>':'')+fmt(chips)+'</span>' +
+          (label ? ' <span class="stack-bb">('+label+' BB)</span>' : '');
+      }
+      function canBack() {
+        if(isPlayer())return ownTurn()&&table.canUndoLast;
+        return !!((hand && (undo.length || hand.moves.length)) || table.canUndoLast);
+      }
+      function setupUndoButton() {
+        return canBack() ? btn('undo', ico('undo'), 'soft undo-square', false,
+          'aria-label="Отменить последнее действие"') : '';
+      }
+      function overlayUndo(available=canBack()) {
+        return available?btn('undo',ico('undo'),'soft undo-square undo-overlay',false,'aria-label="Отменить последнее действие" title="Отменить последнее действие"'):'';
+      }
+      const canUndoOnPause=()=>!isPlayer()&&(table?.undoLastKind==='level'||table?.canUndoWhilePaused===true);
       function setupScreen() {
-        const { level, total, busted, tracked, gameNo } = table;
+        if(isPlayer()){
+          titleWithTimer('Турнир №'+table.gameNo);
+          $('nav').innerHTML=icon('board','Табло')+icon('events','История','history');
+          $('table').innerHTML='<div class="felt"></div><div class="setup-center">'+tableBlinds(table.level)+'<strong>Ожидание раздачи</strong></div>' + seats.map((id,i)=>id?'<div class="seat physical" '+seatStyle(i)+'><div class="name">'+esc(table.players[id])+'</div><div class="stack">'+stackMarkup(table.stacks[id]??0)+'</div></div>':'').join('');
+          $('panel').innerHTML='<div class="finish"><small>Ожидание начала следующей раздачи</small></div>';return;
+        }
+        const { busted, gameNo } = table;
         const alive = seatOccupied().filter((id) => !busted.includes(id));
         const waitingIds = table.waiting || [], reentry = table.reentry || {candidates:[]};
         const reentryBreak = table.roundBreak?.reason === 'reentry';
         const freshBusted = (table.roundBreak?.eliminated || []).filter(id=>busted.includes(id));
-        const freshEligible = reentry.candidates.filter(p=>p.entryMode==='immediate');
-        const delayedEligible = reentry.candidates.filter(p=>p.entryMode==='bb');
+        const freshEligible = reentry.candidates.filter(p=>p.entryMode==='immediate' && freshBusted.includes(p.id));
         const count = seatOccupied().length;
-        const vacant = seats.map((id,i)=>id ? -1 : i).filter(i=>i >= 0);
         const selectedId = setupSelected === null ? null : seats[setupSelected];
-        const selectedReentry=reentry.candidates.find(p=>p.id===selectedId);
         titleWithTimer(guest ? 'Выбор места' : 'Турнир №' + gameNo);
         $('nav').innerHTML = timerButton() + icon('board','Табло') + icon('events','События','history') + icon('settings','Настройки');
         const center = guest ? '<strong>'+esc(guest.name)+'</strong><small>Выбери свободное место</small>'
-          : '<strong>'+count+' из 10</strong><small>За столом</small>';
+          : tableBlinds(table.level) + '<strong>'+count+' из 10</strong><small>'+(reentryBreak?'Re-entry':table.roundBreak?.reason==='finished'?'Турнир завершён':'Рассадка')+'</small>';
         $('table').innerHTML = '<div class="felt"></div><div class="setup-center">'+center+'</div>' +
           seats.map((id,i) => {
+            // Re-entry and tournament end are not seating modes: empty slots are irrelevant.
+            if(!id&&(reentryBreak||table.roundBreak?.reason==='finished'))return '';
             const target = guest && destination === i;
             let name = id ? esc(table.players[id]) : target ? esc(guest.name) : '+';
             const automatic = !manualButton && dealer === table.dealer;
@@ -1462,70 +1576,89 @@
               : id && id === dealer && (!automatic || table.deadButtonSeat == null) ? 'D' : '';
             const tag = (marker ? '<span class="pos">'+marker+'</span>' : '')+ '<span class="nick">'+name+'</span>';
             const style = 'seat physical '+(i===setupSelected?'marked ':'')+(target?'target ':!id?'empty ':'')+(id&&busted.includes(id)?'folded':waitingIds.includes(id)?'waiting-seat':'');
-            return btn('setupSeat:'+i,'<div class="name">'+tag+'</div><span class="seatno">'+(id&&busted.includes(id)?'Выбыл':waitingIds.includes(id)?'Ждёт ББ':id?fmt(table.stacks[id]??0):'№ '+(i+1))+'</span>'+seatMeta(id),
-              style, !!(guest&&id), seatStyle(i)+' aria-label="Место '+(i+1)+' · '+(id?esc(table.players[id]):'Свободно')+'"');
+            return btn('setupSeat:'+i,'<div class="name">'+tag+'</div><span class="seatno">'+(id&&busted.includes(id)?'Выбыл':waitingIds.includes(id)?'Ждёт ББ':id?stackMarkup(table.stacks[id]??0):'№ '+(i+1))+'</span>'+seatMeta(id),
+              style, reentryBreak || !!(guest&&id), seatStyle(i)+' aria-label="Место '+(i+1)+' · '+(id?esc(table.players[id]):'Свободно')+'"');
           }).join('');
         if (pausePanel()) return;
         let editor='';
-        if (guest) {
-          const adjacent = direction => {
-            if (destination === null) return '';
-            for (let d=1;d<10;d++) {
-              const id = seats[(destination + direction*d + 10) % 10];
-              if (id) return esc(table.players[id]);
-            }
-            return '';
-          };
-          editor='<div class="selected-name">'+esc(guest.name)+'</div><div class="subline">Стартовый стек '+fmt(table.chipStack)+'</div>'+
-            (destination!==null?'<div class="seat-info">'+adjacent(-1)+' → <b>'+esc(guest.name)+'</b> → '+adjacent(1)+'</div>':'')+
-            '<div class="selectseat">'+vacant.map(i=>btn('setupSeat:'+i,'№ '+(i+1),'soft '+(i===destination?'selected':''))).join('')+'</div>'+
-            row(btn('cancelSeat','Отмена'),btn('join',destination===null?'Выбери место':'Посадить на место №'+(destination+1),'primary',destination===null));
+        if (reentryBreak) {
+          const returned = table.roundBreak.eliminated.filter(id=>!busted.includes(id));
+          const eligible = freshEligible;
+          const unavailable = freshBusted.filter(id=>!eligible.some(p=>p.id===id));
+          if (returned.length) editor += '<div class="subline">Вернулись: '+returned.map(id=>esc(table.players[id])).join(', ')+'</div>';
+          if (unavailable.length) editor += '<div class="subline">Выбыли: '+unavailable.map(id=>esc(table.players[id])).join(', ')+'</div>';
+          if (eligible.length) {
+            editor += '<div class="reentry-grid">'+eligible.map(p=>{
+              const selected = selectedReentries.has(p.id);
+              const label = esc(table.players[p.id]);
+              if (eligible.length === 1) return btn('reentry:'+p.id+',immediate','Re-entry · '+label,'primary');
+              return btn('toggleReentry:'+p.id,(selected?'✓ ':'')+label,'soft '+(selected?'selected':''),false,'aria-pressed="'+selected+'"');
+            }).join('')+'</div>';
+          }
+          const chosen = eligible.filter(p=>selectedReentries.has(p.id));
+          if (chosen.length && eligible.length > 1) {
+            editor += wide('applyReentries','Re-entry · '+chosen.length,'primary');
+          } else if (alive.length>=2 && !table.stackError) {
+            editor += wide('deal',eligible.length && !returned.length?'Без re-entry':'Продолжить',eligible.length?'soft':'primary');
+          }
+          if (table.stackError) editor += '<p>'+esc(table.stackError)+'</p>';
+          else if (alive.length<2 && !chosen.length) editor += wide('summary','Итоги турнира','soft');
         } else {
           editor = selectedId ? '<div class="selected-name">'+esc(table.players[selectedId])+'</div><div class="subline">Место № '+(setupSelected+1)+'</div>'+
-            row(selectedReentry?btn('reentryConfirm:'+selectedId+','+selectedReentry.entryMode,selectedReentry.entryMode==='bb'?'Re-entry на ББ':'Re-entry','primary'):btn('dealer:'+selectedId,'Дать баттон','soft',busted.includes(selectedId)||waitingIds.length>0),btn('cancelSeat','Отмена'))
-            : reentryBreak ? '<div class="selected-name">Re-entry</div><div class="subline">'+(freshBusted.length?'Выбыли: '+freshBusted.map(id=>esc(table.players[id])).join(', '):'Все игроки вернулись')+'</div>'+
-              (freshEligible.length?'<div class="subline">Докупка доступна: '+freshEligible.map(p=>esc(table.players[p.id])).join(', ')+'</div>':'')
-            : '<div class="selected-name">'+(table.roundBreak?.reason==='finished'?'Турнир завершён':'Рассадка')+'</div><div class="subline">'+level.sb+' / '+level.bb+' · Анте '+(level.ante||0)+'</div>';
-          const freshButton=btn('reentryList:immediate','Re-entry'+(freshEligible.length?' · '+freshEligible.length:''),'soft',!freshEligible.length);
-          const delayedButton=btn('reentryList:bb','Re-entry на ББ · '+delayedEligible.length,'soft',!delayedEligible.length);
-          editor+=row(btn('addGuest','＋ Добавить игрока','soft',!vacant.length||!table.candidates.length),
-            freshEligible.length||!delayedEligible.length?freshButton:delayedButton);
-          if(freshEligible.length&&delayedEligible.length) editor+=row(delayedButton);
-          editor+=row(btn('saveSeats','Готово','soft',!alive.length), btn('deal',reentryBreak?(freshEligible.length?'Дальше без re-entry':'Продолжить'):'Начать №'+(table.count+1),'primary',alive.length<2||!!table.stackError));
-          editor+='<div class="split subline"><span>'+fmt(table.total)+'</span><span>Всего фишек</span></div>';
+            row(!busted.includes(selectedId) && !waitingIds.length ? btn('dealer:'+selectedId,'Дать баттон','soft') : '',btn('cancelSeat','Отмена'))
+            : '';
+          const startGame = btn('deal','Начать','primary',alive.length<2||!!table.stackError);
+          if ((!selectedId || busted.includes(selectedId)) && reentry.candidates.length) {
+            editor += '<div class="reentry-grid">'+reentry.candidates.map(p=>
+              btn('reentry:'+p.id+','+p.entryMode,esc(table.players[p.id])+(p.entryMode==='bb'?' · На ББ':' · Re-entry'))
+            ).join('')+'</div>';
+          }
+          editor += row(startGame);
           if (waitingIds.length) editor+='<div class="subline">Ждут ББ: '+waitingIds.map(id=>esc(table.players[id])).join(', ')+(table.nextBB?' · Следующий ББ: '+esc(table.players[table.nextBB]):'')+'</div>';
-          if (table.canRewind) editor+=row(btn('rewind','Прошлая раздача','soft short'));
           if (table.stackError) editor+='<p>'+esc(table.stackError)+'</p>';
           else if(alive.length<2) editor+=wide('summary','Итоги турнира','primary');
         }
-        $('panel').innerHTML='<div class="setup-actions">'+editor+'</div>';
+        $('panel').innerHTML='<div class="setup-actions">'+editor+'</div>'+overlayUndo();
       }
-      function reentryList(mode='immediate') {
-        const entries=(table.reentry?.candidates || []).filter(p=>p.entryMode===mode);
-        if (!entries.length) return note(table.reentry?.reason || 'Нет игроков для re-entry');
-        sheet(mode==='bb'?'Re-entry с ожиданием ББ':'Re-entry после раздачи', '<p>Стартовый стек: '+fmt(table.chipStack)+' фишек. '+(mode==='bb'?'Игроки, выбывшие ранее, ждут своего большого блайнда.':'Только игроки, выбывшие в последней раздаче.')+'</p><div class="list">'+
-          entries.map(p=>btn('reentryConfirm:'+p.id+','+mode,'<span>'+esc(table.players[p.id])+'</span><b>'+(p.used+1)+'/'+table.reentry.max+'</b>','soft entry')).join('')+'</div>');
+      async function applyReentries(pending) {
+        for (const id of pending) {
+          selectedReentries.delete(id);
+          if (!await command('reentry',{id,expectedEntryMode:'immediate'},true)) {
+            selectedReentries.clear();
+            if (!blocked) setupScreen();
+            return;
+          }
+        }
+        if (!await startNextHand() && !blocked) setupScreen();
       }
-      function reentryConfirm(id, mode) {
-        const p=table.reentry?.candidates?.find(p=>p.id===id);
-        if (!p) return note('Re-entry недоступен');
-        if (mode && mode!==p.entryMode) return note('Условия входа изменились. Обнови список re-entry.');
-        sheet('Re-entry · '+esc(table.players[id]), '<p>'+fmt(table.chipStack)+' фишек · '+(p.used+1)+'/'+table.reentry.max+'<br>'+
-          (p.entryMode==='bb'?'Вход на своём ББ':'В следующей раздаче')+'</p>'+
-          wide('reentry:'+id+','+p.entryMode,'Подтвердить Re-entry','primary')+wide('close','Отмена'));
+      function startNextHand() {
+        return command('deal', { order:seatOccupied(), seats, dealer, manualButton });
       }
       function picker(i = null) {
         if (!table.candidates.length) return note('Нет свободных зарегистрированных игроков');
         destination = i;
         setupSelected = null;
-        sheet('Добавить игрока','<input class="search-field" id="guestSearch" aria-label="Поиск игрока" placeholder="Поиск по имени" type="search" autocomplete="off">'+
+        sheet('Место №'+(i+1),'<p>Выбери игрока. Стартовый стек: '+fmt(table.chipStack)+'</p><input class="search-field" id="guestSearch" aria-label="Поиск игрока" placeholder="Поиск по имени" type="search" autocomplete="off">'+
           '<div class="list">'+table.candidates.map(p=>btn('guest:'+p.id,esc(p.name),'soft entry',false,'data-guest="'+esc(p.name.toLowerCase())+'"')).join('')+'</div>');
       }
+      async function saveSeating() {
+        setupScreen();
+        if (await command('seating', { seats, dealer, manualButton })) return;
+        if (!blocked) {
+          seats = table.seats.slice();
+          dealer = table.dealer;
+          manualButton = false;
+          setupScreen();
+        }
+      }
       function chooseSetupSeat(i) {
+        if (table.roundBreak?.reason === 'reentry') return;
         if (guest) { if (!seats[i]) { destination=i; setupScreen(); } return; }
         if (setupSelected !== null) {
           if (i !== setupSelected) [seats[setupSelected],seats[i]]=[seats[i],seats[setupSelected]];
+          const changed = i !== setupSelected;
           setupSelected=null;
+          if (changed) return saveSeating();
           setupScreen();
         } else if (seats[i]) { setupSelected=i; setupScreen(); }
         else picker(i);
@@ -1534,28 +1667,6 @@
         if (e.target.id==='guestSearch') for (const b of $('sheet').querySelectorAll('[data-guest]'))
           b.hidden=!b.dataset.guest.includes(e.target.value.trim().toLowerCase());
       });
-      function busts() {
-        return g.seated.filter((i) => !g.stack[i]).sort((a, b) => hand.start[a] - hand.start[b]);
-      }
-      function finishSheet() {
-        const candidates = ids.filter((i) => g.win[i] > 0);
-        sheet(
-          'Итог раздачи',
-          `<p>Проверь вылеты и нокауты. После подтверждения можно сделать re-entry на экране рассадки.</p>
-  ${busts()
-    .map(
-      (i) =>
-        `<label class="record">${names[i]}<select id="ko-${i}">${candidates.map((j) => `<option value="${j}">KO · ${names[j]}</option>`).join('')}<option value="" ${candidates.length > 1 ? 'selected' : ''}>Без KO</option></select></label>`
-    )
-    .join('')}
-  ${wide('finish', 'Подтвердить KO', 'primary') + wide('close', 'Назад')}`
-        );
-      }
-      function seatClass(i) {
-        const seat = seats.indexOf(order[i]);
-        return 'physical ' + (seatCoords[seat][1] > 50 ? 'lower' : '');
-      }
-
       function vibrate(ms = 14) {
         if (buzz) navigator.vibrate?.(ms);
       }
@@ -1578,12 +1689,16 @@
         el.scrollTop = 0;
       }
       function commit(h, feedback = true) {
+        if(isPlayer()){if(ownTurn()&&!paused())return command('moves',{moves:h.moves});return;}
         const current = replay(h);
         undo.push(hand);
         if (undo.length > 90) undo.shift();
         const streetChanged = current.street !== base.street;
         hand = h;
-        skip = [];
+        seatEditMode=false;
+        // A newly entered move, including a replacement award, is final without another confirmation.
+        manualReview = false;
+        advanceFailed = false;
         winners = [];
         started = Date.now();
         closeSheet();
@@ -1593,17 +1708,21 @@
         if (feedback) vibrate(current.stage === 'done' ? [25, 45, 25] : streetChanged ? 60 : 14);
       }
       function back() {
-        if (skip.length) {
-          skip = [];
-          render();
+        if(isPlayer()){if(ownTurn()&&table.canUndoLast&&!paused())return command('player-undo');return;}
+        if(paused()){if(canUndoOnPause())return command('undo-last');return;}
+        if (!saving && !queue && ['level','event'].includes(table.undoLastKind)) return command('undo-last');
+        if (!hand || (!undo.length && !hand.moves.length)) {
+          if (table.canUndoLast) return command('undo-last');
           return;
         }
         if (!undo.length) {
           if (hand.moves.length) undo.push({ ...hand, moves: hand.moves.slice(0, -1) });
-          else if (table.canRewind) return action('rewind');
           else return note('Начало раздачи');
         }
         hand = undo.pop();
+        seatEditMode=false;
+        manualReview = replay(hand).stage === 'done';
+        advanceFailed = false;
         started = Date.now();
         winners = [];
         closeSheet();
@@ -1619,24 +1738,16 @@
         if (el) el.textContent = format(Math.floor(Math.max(0, (paused() ? (table.timer.pauseStartedAt || Date.now()) : Date.now()) - started) / 1000));
         if (level && table?.timer) {
           const t = table.timer;
-          level.textContent = 'Ур. '+(table.blindLevel+1)+' · '+(paused()?'Ⅱ ':'')+(t.lastLevel?'Финал':clockText(t.pausedRemainingMs??t.levelEndsAt-Date.now()));
+          level.textContent = t.seating ? clockText(t.pausedRemainingMs) + ' · Рассадка' : 'Ур. '+(table.blindLevel+1)+' · '+(paused()?'Ⅱ ':'')+(t.lastLevel?'Финал':clockText(t.pausedRemainingMs??t.levelEndsAt-Date.now()));
           if($('levelSheetClock'))$('levelSheetClock').textContent=clockText(t.pausedRemainingMs??t.levelEndsAt-Date.now());
           if($('reSheetClock'))$('reSheetClock').textContent=reentryRemaining();
         }
       }
       setInterval(clock, 500);
-      function hint() {
-        if (skip.length) {
-          const labels = g.log.slice(-skip.length).map((x) => names[x.i] + ' · ' + x.label);
-          return btn('cancelSkip', ico('close') + '<span>' + labels.join(', ') + '</span>', 'hint pending');
-        }
-        const last = g.log.at(-1);
-        const info = last
-          ? names[last.i] + ' · ' + last.title + ' / ' + streets[last.street]
-          : (g.deadButton ? 'D × · ' : '') + 'Блайнды ' + (g.sb == null ? 'SB ×' : g.sbPosted) + ' / ' + g.bbPosted + (g.ante ? ' · Анте ' + g.ante : '');
-        return btn('history', ico('history') + '<span>' + info + '</span>' + ico('chevron'), 'hint free');
+      function setSeatEdit(active) {
+        seatEditMode=!!active;
+        document.querySelectorAll('#table .live-empty').forEach(el=>{el.hidden=!seatEditMode});
       }
-
       function drawTable() {
         const pot = g.stage === 'done' ? sum(g.win) : engine.pot(g);
         const title = g.stage === 'play' ? streets[g.street] : g.stage === 'show' ? 'Вскрытие' : 'Выдано';
@@ -1645,15 +1756,15 @@
           '<span class="board-card"></span>'.repeat(cardCount)+'</div>' : '';
         const big = Math.max(...g.stack);
         $('table').innerHTML =
-          `<div class="felt"></div><div class="pot"><div class="street">${title}</div><div class="amount cluster">${ico('chip')}<strong>${fmt(pot)}</strong></div>${cards}<div class="blinds">${hand.level.sb} / ${hand.level.bb}${g.ante ? '<br>Анте ' + g.ante : ''}</div></div>` +
+          `<div class="felt"></div><div class="pot"><div class="street">${title}</div>${tableBlinds({...hand.level, ante:g.ante})}<div class="amount cluster">${ico('chip')}<strong>${fmt(pot)}</strong></div>${cards}</div>` +
           ids
             .map((i) => {
               const current = i === g.actor,
                 pos = position(g, i),
                 seat = g.seated.includes(i),
-                folded = g.fold[i],
-                planned = g.log.slice(base.log.length).some((r) => r.i === i);
-              const waitingBB = hand.sitOut?.includes(i);
+                folded = g.fold[i];
+              const waitingBB = hand.sitOut?.includes(i)||table.waiting?.includes(order[i]);
+              const lateReentry = !isPlayer()&&g.stage==='play'&&table.reentry?.candidates?.some(p=>p.id===order[i]&&p.entryMode==='bb');
               const out = (!seat && !waitingBB) || folded,
                 tag = !seat
                   ? ''
@@ -1662,117 +1773,129 @@
                     : pos === 'SB' || pos === 'BB'
                       ? `<span class="pos">${pos}</span>`
                       : '';
+              const eligibleWinner = !isPlayer() && g.stage === 'show' && g.parts[g.potIndex].eligible.includes(i);
               const physical = seats.indexOf(order[i]);
               const dead = physical === hand.buttonSeat ? 'D ×' : physical === hand.smallSeat ? 'SB ×' : '';
               const won = g.win?.[i],
                 txt = waitingBB ? 'Ждёт ББ' : !seat
                   ? 'Выбыл'
-                  : planned
-                    ? folded
-                      ? 'Пас?'
-                      : 'Чек?'
-                    : folded && g.stage !== 'done'
+                  : folded && g.stage !== 'done'
                       ? 'Пас'
                       : !g.stack[i] && g.stage !== 'done'
                         ? 'All-in'
                         : fmt(g.stack[i]);
+              const numericStack = !waitingBB && seat && (!folded || g.stage==='done') && (g.stack[i] || g.stage==='done');
               const bet = won ? '+' + fmt(won) : g.put[i] ? fmt(g.put[i]) : '';
               const leader = big === g.stack[i] && g.stack.filter((x) => x === big).length === 1;
               return btn(
                 'seat:' + i,
-                `<div class="name">${dead ? '<span class="pos">'+dead+'</span>' : tag}<span class="nick">${names[i]}</span></div><div class="stack">${txt}</div>${bet ? `<span class="bet"><i></i>${bet}</span>` : ''}${leader ? '<span class="crown">' + ico('crown') + '</span>' : ''}`,
-                'seat ' +
-                  seatClass(i) +
+                `<div class="name">${dead ? '<span class="pos">'+dead+'</span>' : tag}<span class="nick">${names[i]}</span></div><div class="stack">${waitingBB ? stackMarkup(table.stacks[order[i]]??g.stack[i])+'<small>Ждёт BB</small>' : numericStack ? stackMarkup(g.stack[i],leader) : (leader ? '<span class="crown">' + ico('crown') + '</span>' : '')+txt}</div>${bet ? `<span class="bet">${ico('chip')}${bet}</span>` : ''}`,
+                'seat physical' +
                   (out ? ' folded' : '') + (waitingBB ? ' waiting-seat' : '') +
-                  (current || won || winners.includes(i) ? ' current' : '') +
-                  (planned ? ' skip' : ''),
+                  ((g.stage==='play' && current) || (g.stage==='done' && won) || winners.includes(i) ? ' current' : '') + (eligibleWinner ? ' award-eligible' : '')+(lateReentry?' reentry-eligible':''),
                 false,
-                `${seatStyle(seats.indexOf(order[i]))} aria-label="${names[i]}, ${seat ? pos : ''}, ${txt}${bet ? ', ' + bet : ''}"`
+                `${seatStyle(physical)} data-player-id="${esc(order[i])}" aria-disabled="${!(eligibleWinner||lateReentry)}"${eligibleWinner ? ' aria-pressed="'+winners.includes(i)+'"' : ''} aria-label="${names[i]}, ${seat ? pos : ''}, ${txt}${bet ? ', ' + bet : ''}"`
               );
             })
-            .join('');
+            .join('') +
+          seats.map((id,i)=>{
+            if(id && !order.includes(id)) {
+              return btn('waitingSeat:'+i,'<div class="name"><span class="nick">'+esc(table.players[id])+'</span></div><div class="stack">'+stackMarkup(table.stacks[id]??0)+'</div><small>Ждёт BB</small>',
+                'seat physical waiting-seat',false,seatStyle(i)+' data-player-id="'+esc(id)+'" aria-disabled="true"');
+            }
+            if(id || !table.liveSeatOpen || table.reservedSeats?.includes(i)) return '';
+            return btn('liveEmpty:'+i,'<span aria-hidden="true">+</span><span class="seatno">№ '+(i+1)+'</span>','seat physical live-empty',false,seatStyle(i)+' data-live-seat="'+i+'" aria-label="Место '+(i+1)+'"'+(seatEditMode?'':' hidden'));
+          }).join('');
+      }
+      const betStops = [2, 2.5, 3];
+      const potStops = [30, 50, 75, 100, 150];
+      function betChoices(o) {
+        const afterCall = engine.pot(g) + o.cost;
+        const choices = [
+          ...betStops.map(bb => ({ label:fmt(bb), to:bb * hand.level.bb })),
+          ...potStops.map(percent => ({
+            label:percent+'%',
+            to:g.high + Math.round(afterCall * percent / (100 * unit)) * unit
+          })),
+          {label:'All-in', to:o.max}
+        ];
+        return choices.map(p => ({...p, available:engine.validRaise(g,p.to)}));
+      }
+      function wagerControl(o, undoButton, turnMarkup) {
+        const choices = betChoices(o);
+        const first = choices.findIndex(p => p.available);
+        const ticks = choices.map(p => '<span class="'+(p.available?'':'unavailable')+'"><b>'+p.label+'</b></span>').join('');
+        return '<div class="wager">'+
+          turnMarkup+
+          btn('custom','<span></span><span></span><span></span>','soft more',!o.raise,'aria-label="Ввести сумму вручную"')+undoButton+
+          '<div class="track"><div class="ticks">'+ticks+'</div><input type="range" id="betRange" aria-label="Размер ставки" step="any" min="0" max="'+(choices.length-1)+'" value="'+Math.max(0,first)+'" '+(first<0?'disabled':'')+'></div></div>';
+      }
+      function updateBetRange(snap = false) {
+        const range = betRange;
+        const choices = betChoices(options(g));
+        const value = range.valueAsNumber;
+        let index = -1;
+        choices.forEach((p,i) => {
+          if (p.available && (index < 0 || Math.abs(i-value) < Math.abs(index-value))) index = i;
+        });
+        if (index < 0) return;
+        if (snap) range.value = index;
+        const choice = choices[index];
+        const confirm = document.querySelector('.confirm-bet');
+        confirm.disabled = false;
+        confirm.dataset.a = 'raise:'+choice.to;
+        const bb = (choice.to / hand.level.bb).toLocaleString('ru-RU', {maximumFractionDigits:2});
+        const amount=fmt(choice.to),label='Поставить '+amount+' ('+bb+' BB)';
+        confirm.innerHTML='<strong>'+amount+'</strong><small>('+bb+' BB)</small>';
+        confirm.setAttribute('aria-label',label);
+        range.setAttribute('aria-valuetext',choice.label+', '+label);
       }
       function render() {
-        base = replay(hand);
-        g = replay(hand, hand.moves.concat(skip));
+        base = g = replay(hand);
         titleWithTimer('Раздача №' + hand.n);
         $('nav').innerHTML =
           timerButton() + icon('board', 'Открыть общее табло') + icon('history', 'История раздачи') + icon('settings', 'Настройки');
         drawTable();
         scheduleAdvance();
+        if(isPlayer()){
+          $('nav').innerHTML=icon('board','Табло')+icon('history','История раздачи');
+          if(paused()||!ownTurn()){
+            const status=paused()?'Пауза':g.stage==='play'?'Ход: '+names[g.actor]:g.stage==='show'?'Ожидание определения победителя':'Раздача завершена';
+            $('panel').innerHTML='<div class="finish"><strong>'+status+'</strong><small>Пульт доступен во время вашего хода</small></div>';return;
+          }
+        }
         if (pausePanel()) return;
-        const u = btn(
-          'undo',
-          ico('undo') + (skip.length ? 'Сброс' : 'Отмена'),
-          'soft',
-          !skip.length && !undo.length && !hand.moves.length && !table.canRewind
-        );
+        const u = btn('undo',ico('undo'),'soft undo-square',!canBack(),'aria-label="Отменить последнее действие" title="Отменить последнее действие"');
         if (g.stage !== 'play') {
-          const done = g.stage === 'done',
-            part = g.parts[g.potIndex],
-            wins = ids.filter((i) => g.win[i]);
+          const done = g.stage === 'done', part = g.parts[g.potIndex];
           $('panel').innerHTML = done
-            ? `<div class="finish"><small>Банк распределён · ${g.log.length} действий</small><strong>${wins.map((i) => names[i] + ' +' + fmt(g.win[i])).join(' · ')}</strong><div>${wins
-                .map((i) => {
-                  let net = g.stack[i] - hand.start[i];
-                  return names[i] + ' за раздачу ' + (net > 0 ? '+' : '') + fmt(net);
-                })
-                .join(
-                  ' · '
-                )}</div>${row(u, btn('history', 'История', 'soft'), btn('seatingAfter','Рассадка','soft'))}${manualReview && busts().length ? wide('reviewKO','Проверить KO') : ''}</div><div class="pad">${btn('next', manualReview?'Подтвердить и продолжить':holdAfter?'Рассадка после раздачи':'Переход к следующей…', 'call full')}</div>`
-            : `<div class="finish"><strong>${g.potIndex ? 'Побочный банк ' + g.potIndex : 'Основной банк'} · ${fmt(part.value)}</strong><small>Выбери обладателя лучшей руки. При равных руках отметь всех победителей.</small><div class="sizes" style="grid-template-columns:repeat(${Math.min(part.eligible.length, 4)},1fr)">${part.eligible.map((i) => btn('win:' + i, names[i], winners.includes(i) ? 'selected' : 'soft')).join('')}</div>${row(u, btn('award', winners.length > 1 ? 'Разделить банк' : 'Отдать банк', 'call', !winners.length))}</div>`;
+            ? '<div class="finish"><small role="status">'+(advanceFailed?'Не удалось продолжить':'Банк распределён')+'</small>'+
+              ((manualReview || advanceFailed) ? wide('next',advanceFailed?'Повторить':'Продолжить','call') : '')+'</div>'+overlayUndo()
+            : `<div class="finish"><strong>${g.potIndex ? 'Побочный банк ' + g.potIndex : 'Основной банк'} · ${fmt(part.value)}</strong><small>Выбери победителя на столе. Для дележа отметь нескольких.</small>${btn('award', winners.length > 1 ? 'Разделить банк' : 'Отдать банк', 'wide call', !winners.length)}</div>${overlayUndo()}`;
           return;
         }
-        const i = g.actor,
-          o = options(g),
-          q = g.pending
-            .slice()
-            .sort((a, b) => ((a - i + ids.length) % ids.length) - ((b - i + ids.length) % ids.length))
-            .slice(1, 3);
-        const sizes = engine.hostSizes(g).slice(0,2)
-          .map(p => btn('raise:'+p.to, '<small>'+p.text+'</small>'+fmt(p.to), 'soft', !p.ok)).join('');
-        const call = o.due ? 'Колл ' + fmt(o.cost) : 'Чек';
-        $('panel').innerHTML =
-          `<div class="split turn"><div><div class="row"><span class="who">${names[i]}</span><span class="label">${position(g, i) === 'D' ? 'BTN' : position(g, i)}</span></div><div class="next">${q.length ? 'Далее ' + q.map((k) => names[k]).join(ico('chevron')) : 'Завершает круг'}</div></div><div style="text-align:right"><div class="time" style="justify-content:end">${ico('timer')}<span id="clock"></span></div><div class="next" style="justify-content:end">Стек ${fmt(g.stack[i])}</div></div></div>
-          <div class="history-row">${hint()}${u}</div>
-          <div class="sizes host-quick">${sizes}${btn('custom','Ещё','soft',!o.raise)}</div>
-          <div id="pad" class="pad">${btn('fold','Пас','fold')}${btn('call',call,'call')}</div>`;
+        const i = g.actor, o = options(g);
+        const undoLabel = 'Отменить последнее действие';
+        const undoButton = btn('undo', ico('undo'), 'soft undo-square',
+          !canBack(),
+          'aria-label="'+undoLabel+'" title="'+undoLabel+'"');
+        const call = o.due ? 'Колл' : 'Чек';
+        const turnMarkup=`<div class="split turn">
+            <div class="row"><span class="label">${position(g, i) === 'D' ? 'BTN' : position(g, i)}</span><span class="who">${names[i]}</span></div>
+            <div class="time">${ico('timer')}<span id="clock"></span></div>
+          </div>`;
+        $('panel').innerHTML = `${wagerControl(o, undoButton, turnMarkup)}
+          <div id="pad" class="pad">${btn('fold','Пас','fold')}${btn('call',call,'call')}${btn('raise:0','<strong>—</strong><small>Нет ставки</small>','confirm-bet',true,'aria-label="Ставка недоступна"')}</div>`;
 
+        if (o.raise) updateBetRange();
         clock();
       }
-      function pickSeat(i) {
-        if (hand.sitOut?.includes(i)) return note('Игрок ждёт большой блайнд');
-        if (g.stage === 'show') return chooseWinner(i);
-        if (g.stage === 'done') return historySheet();
-        if (skip.length && i === base.actor) {
-          skip = [];
-          render();
-          return;
-        }
-        const index = base.log.findLastIndex((r) => r.i === i);
-        if (!base.pending.includes(i)) {
-          if (index >= 0) return edit(index);
-          return note('Игрок сейчас не участвует в торгах');
-        }
-        if (i === base.actor) return note('Сейчас ходит ' + names[i]);
-        let t = copy(base),
-          moves = [];
-        while (t.stage === 'play' && t.actor !== i && t.street === base.street && moves.length < ids.length) {
-          const m = options(t).due ? { type: 'fold' } : { type: 'call', check: true };
-          moves.push(m);
-          perform(t, m);
-        }
-        if (t.actor !== i || t.street !== base.street) return note('Нельзя перейти к этому игроку');
-        skip = moves;
-        render();
-        vibrate();
-      }
       function act(type, to) {
-        if (paused() || g.stage !== 'play') return;
+        if (paused() || g.stage !== 'play' || !ownTurn()) return;
         const o = options(g);
         if (type === 'raise' && to === o.max) type = 'all';
         const m = type === 'call' ? { type, check: !o.due } : type === 'raise' ? { type, to } : { type };
-        const h = { ...hand, moves: [...hand.moves, ...skip, m] };
+        const h = { ...hand, moves: [...hand.moves, m] };
         try {
           commit(h);
         } catch (e) {
@@ -1792,19 +1915,18 @@
         sheet(
           'Пульт хоста',
           `<p>Турнир №${table.gameNo} · Хост: ${esc(table.players[table.host]||'Ведущий')}</p>
-  ${wide('levelPanel','Блайнды и время')}
-  ${wide('events','События турнира')}
-  ${wide('summary','Сводка и итоги')}
+  ${!hand && table.roundBreak?.reason==='finished' && !table.stackError ? '' : wide('summary','Сводка и итоги')}
   ${wide('hostTransfer','Передать хост')}
-  ${wide('board', ico('board') + 'Открыть общее табло')}
-  ${hand ? wide('holdAfter', 'Рассадка после раздачи <b>' + (holdAfter ? 'Вкл' : 'Выкл') + '</b>', 'soft entry') : ''}
-  <div class="section">Управление</div>
   ${navigator.vibrate ? wide('buzz', 'Вибрация <b>' + (buzz ? 'Вкл' : 'Выкл') + '</b>', 'soft entry') : ''}
-  ${hand?wide('void', 'Отменить всю раздачу', 'soft warn'):''}
+  ${hand?wide('void', 'Начать раздачу заново', 'soft warn'):''}
 `
         );
       }
       function historySheet() {
+        if(isPlayer()){
+          let street=-1;
+          sheet('История раздачи №'+hand.n,wide('events','История турнира')+'<div class="list">'+(base.log.map(r=>{const sep=street!==r.street?'<div class="section">'+streets[r.street]+'</div>':'';street=r.street;return sep+'<div class="soft entry"><span>'+names[r.i]+'</span><b>'+esc(r.title)+'</b></div>';}).join('')||'<p>Пока нет действий.</p>')+'</div>');return;
+        }
         let street = -1;
         sheet(
           'История · №' + hand.n,
@@ -1818,11 +1940,10 @@
                 );
               })
               .join('') || '<p>Пока выставлены только блайнды.</p>'
-          }</div>${wide('undo', 'Отменить последнее изменение')}${wide('close', 'К столу', 'primary')}`
+          }</div>`
         );
       }
       function edit(j) {
-        skip = [];
         render();
         editing = j;
         const r = base.log[j],
@@ -1873,6 +1994,16 @@
           .map((r) => `<div class="record">${names[r.i]}<b>${r.title}</b></div>`)
           .join('');
         draft = { ...hand, moves: moves.slice(0, k) };
+        const actorShift = mode === 'insert' ? 1 : mode === 'remove' ? -1 : 0;
+        const oldTail = base.log.slice(j + (mode==='insert' ? 0 : 1));
+        const newTail = t.log.slice(j + (mode==='remove' ? 0 : 1));
+        const sameTail = oldTail.length === newTail.length && oldTail.every((r,i)=>r.i===newTail[i].i && r.street===newTail[i].street);
+        const noDiscard = !issue && hand.moves.length === base.log.length && t.log.length === base.log.length + actorShift;
+        if (mode!=='cut' && noDiscard && sameTail && t.stage!=='done') {
+          commit(draft);
+          note('Правка применена');
+          return;
+        }
         sheet(
           'Проверка правки',
           `${diff || '<p>Вернёмся к выбранному ходу.</p>'}
@@ -1884,21 +2015,17 @@
       }
       function amount(editMode = false) {
         if (!editMode) editing = null;
-        num = '';
         const t = editing === null ? g : replay(hand, hand.moves.slice(0, editing));
         const o = options(t);
-        const choices = engine.hostSizes(t).slice(2);
         sheet(names[t.actor] + (t.high ? ' · Рейз до' : ' · Ставка'),
-          '<div class="extra-sizes">'+choices.map(p=>btn('value:'+p.to,'<small>'+p.text+'</small><b>'+fmt(p.to)+'</b>','soft',!p.ok)).join('')+'</div>'+
           '<label for="amount" class="small">Своя сумма</label><input id="amount" type="number" inputmode="numeric" autocomplete="off" step="'+unit+'" min="'+Math.min(o.min,o.max)+'" max="'+o.max+'" placeholder="'+fmt(Math.min(o.min,o.max))+' – '+fmt(o.max)+'">'+
-          '<div class="denom-keys">'+table.denoms.slice(0,5).map(v=>btn('plus:'+v,'+'+v)).join('')+'</div>'+
           wide('enter','Поставить','primary'));
         updateMoney();
+        $('amount').focus();
       }
       function amountState() {return editing === null ? g : replay(hand, hand.moves.slice(0,editing));}
       function updateMoney() {
         const field=$('amount'), amount=field.valueAsNumber, t=amountState(), o=options(t);
-        num=field.value;
         const b=document.querySelector('[data-a="enter"]');
         b.disabled=!field.validity.valid||!engine.validRaise(t,amount);
         b.textContent=b.disabled?'Поставить':(amount===o.max?'Олл-ин ':'Поставить ')+fmt(amount);
@@ -1908,6 +2035,11 @@
         if (editing!==null) preview('replace',{type:'raise',to:target});
         else act('raise',target);
       }
+      $('panel').addEventListener('input',e=>{if(e.target.id==='betRange')updateBetRange()});
+      $('panel').addEventListener('change',e=>{
+        if(e.target.id !== 'betRange') return;
+        updateBetRange(true);
+      });
       $('sheet').addEventListener('input',e=>{if(e.target.id==='amount')updateMoney()});
       $('sheet').addEventListener('keydown',e=>{if(e.target.id==='amount'&&e.key==='Enter'){e.preventDefault();if(!document.querySelector('[data-a="enter"]').disabled)applyAmount(e.target.valueAsNumber)}});
 
@@ -1915,18 +2047,22 @@
         const [a, v] = code.split(':'),
           i = +v;
         if (waiting || (blocked && !['refresh','board'].includes(a))) return;
-        if (paused() && !['resume','board','refresh','close','levelPanel','levelNext','levelUndo','events','settings','summary','koEdit','koSave','confirm','hostTransfer','hostPick','abortGame'].includes(a)) return;
+        if(isPlayer()){
+          if(!['board','history','events','close','refresh','undo','fold','call','raise','all','custom','enter'].includes(a))return;
+          if(['undo','fold','call','raise','all','custom','enter'].includes(a)&&(!ownTurn()||paused()))return;
+          if(a==='events')return eventsPanel();
+          if(a==='history'&&hand)return historySheet();
+        }
+        if (paused() && !['resume','board','refresh','close','levelPanel','levelNext','events','settings','summary','koEdit','koSave','confirm','hostTransfer','hostPick','abortGame'].includes(a) && !(a==='undo' && canUndoOnPause())) return;
         switch (a) {
           case 'pause':
           case 'resume':
             return command(a);
           case 'levelPanel':return levelPanel();
-          case 'levelNext':return command('level').then(ok=>{if(ok)levelPanel()});
-          case 'levelUndo':return command('undo-level').then(ok=>{if(ok)levelPanel()});
+          case 'levelNext':return command('level');
           case 'events':return eventsPanel();
           case 'koEdit':return editKO(i);
           case 'koSave':{const [n,id]=v.split(',');return command('ko',{index:Number(n),by:id==='none'?null:id}).then(ok=>{if(ok)eventsPanel()});}
-          case 'undoEvent':return ask('Отменить событие?', 'Последнее событие будет отменено. Для вылета откроется соответствующая раздача целиком.', 'Отменить',()=>command('undo-event').then(ok=>{if(ok)eventsPanel()}));
           case 'hostTransfer':return hostTransfer();
           case 'hostPick':return ask('Передать хост?', 'Новый ведущий: '+esc(table.players[v]), 'Передать',()=>command('transfer-host',{id:v}));
           case 'summary':return summaryPanel();
@@ -1936,71 +2072,54 @@
             return command('read');
           case 'dealer':
             if (table.busted.includes(v)||table.waiting?.length||!seats.includes(v)) return;
-            manualButton=true; dealer=v; setupSelected=null; setupScreen(); break;
+            manualButton=true; dealer=v; setupSelected=null; return saveSeating();
           case 'setupSeat':
             chooseSetupSeat(i); break;
           case 'cancelSeat':
             setupSelected=guest=destination=null; setupScreen(); break;
-          case 'addGuest':
-            picker(); break;
-          case 'guest':
-            guest=table.candidates.find(p=>p.id===v)||null;
-            closeSheet(); setupScreen(); break;
-          case 'join':
-            if(guest&&destination!==null) return command('join',{id:guest.id,seat:destination+1,seats,dealer});
+          case 'liveEmpty':
+            if(seatEditMode && table.liveSeatOpen && !seats[i]) return picker(i);
             break;
-          case 'saveSeats':
-            return command('seating',{seats,dealer,manualButton});
-          case 'reentryList':
-            return reentryList(v);
-          case 'reentryConfirm':
-            return reentryConfirm(...v.split(','));
+          case 'guest': {
+            const candidate=table.candidates.find(p=>p.id===v);
+            if(candidate && destination!==null && !seats[destination])
+              return command(hand?'join-next':'join',{id:candidate.id,seat:destination+1,seats,dealer});
+            break;
+          }
+          case 'toggleReentry':
+            if (selectedReentries.has(v)) selectedReentries.delete(v);
+            else selectedReentries.add(v);
+            setupScreen();
+            break;
+          case 'applyReentries':
+            return applyReentries([...selectedReentries]);
           case 'reentry': {
             const [id,expectedEntryMode]=v.split(',');
+            if (table.roundBreak?.reason === 'reentry' && expectedEntryMode === 'immediate')
+              return applyReentries([id]);
             return command('reentry',{id,expectedEntryMode});
           }
           case 'deal':
-            return command('deal', { order:seatOccupied(), seats, dealer, manualButton });
-          case 'seatingAfter':
-            return command('advance',{hold:true});
-          case 'holdAfter':
-            holdAfter=!holdAfter;settings();break;
-          case 'reviewKO':
-            return finishSheet();
-          case 'rewind':
-            return ask('Открыть прошлую раздачу?', 'Её результат и нокауты вернутся на проверку.', 'Вернуться', () =>
-              command('rewind')
-            );
+            return startNextHand();
           case 'void':
             return ask('Отменить раздачу?', 'Стеки вернутся к значениям до блайндов и анте.', 'Отменить раздачу', () =>
-              command('void')
+              command('restart-hand')
             );
-          case 'finish': {
-            const by = {};
-            for (const j of busts()) {
-              const id = $('ko-' + j).value;
-              by[j] = id === '' ? null : Number(id);
-            }
-            return command('advance', { by, hold:holdAfter });
-          }
           case 'undo':
             closeSheet();
             back();
             break;
           case 'next':
-            return command('advance',{hold:holdAfter});
+            return advanceCompleted();
           case 'seat':
-            pickSeat(i);
-            break;
-          case 'cancelSkip':
-            skip = [];
-            render();
+            if (g.stage === 'show' && !hand.sitOut?.includes(i)) chooseWinner(i);
+            else if(!isPlayer()&&g.stage==='play'){
+              const p=table.reentry?.candidates?.find(p=>p.id===order[i]&&p.entryMode==='bb');
+              if(p)sheet(esc(table.players[p.id]),'<p>Вернуть игрока в турнир. Стек: '+fmt(table.chipStack)+' (вход на своём BB).</p>'+wide('reentry:'+p.id+',bb','Re-entry','primary'));
+            }
             break;
           case 'custom':
             amount();
-            break;
-          case 'win':
-            chooseWinner(i);
             break;
           case 'award':
             if (winners.length) commit({ ...hand, moves: [...hand.moves, { win: winners, potIndex:g.potIndex }] });
@@ -2057,10 +2176,6 @@
               note('Очередь обновлена');
             }
             break;
-          case 'plus':
-            $('amount').value=String(Math.min(Number.MAX_SAFE_INTEGER,(Number($('amount').value)||0)+i));updateMoney();break;
-          case 'value':
-            applyAmount(i);break;
           case 'enter':
             if (!$('amount') || document.querySelector('[data-a="enter"]').disabled) return;
             applyAmount($('amount').valueAsNumber);break;
@@ -2076,8 +2191,79 @@
         if (!blocked && e.target === $('sheet') && e.clientY < $('sheet').getBoundingClientRect().top) closeSheet();
       });
       let suppressTap = false;
-      let touchButton = null, seatDrag = null;
+      let touchButton = null, seatDrag = null, liveSeatDrag = null;
 
+
+      function resetLiveCard(d) {
+        d.button.classList.remove('live-dragging');
+        d.button.style.removeProperty('--dx');d.button.style.removeProperty('--dy');
+      }
+      function clearLiveSeatDrag() {
+        const d=liveSeatDrag;
+        if(!d)return;
+        liveSeatDrag=null;clearTimeout(d.timer);
+        d.animation?.cancel();resetLiveCard(d);
+        document.querySelectorAll('#table .drop-allowed,#table .drop-target').forEach(el=>el.classList.remove('drop-allowed','drop-target'));
+        if(d.pointer!==null&&d.button.hasPointerCapture(d.pointer))d.button.releasePointerCapture(d.pointer);
+        if(d.ready)setSeatEdit(false);
+      }
+      function beginLiveSeatDrag(e,button) {
+        const player=button.dataset.playerId;
+        if(isPlayer() || !table.liveSeatOpen || !player || table.busted.includes(player) || saving || queue || paused())return false;
+        const origin=button.getBoundingClientRect();
+        const d={pointer:e.pointerId,button,player,x:e.clientX,y:e.clientY,origin,ready:false,moved:false,target:null};
+        liveSeatDrag=d;button.setPointerCapture(e.pointerId);
+        d.timer=setTimeout(()=>{
+          if(liveSeatDrag!==d||waiting||blocked||!table.liveSeatOpen)return;
+          d.ready=true;setSeatEdit(true);d.button.classList.add('live-dragging');
+          for(const i of table.seatMoveTargets?.[player]||[]) document.querySelector('[data-live-seat="'+i+'"]')?.classList.add('drop-allowed');
+          vibrate(25);
+        },450);
+        return true;
+      }
+      function trackLiveSeatDrag(e) {
+        const d=liveSeatDrag;if(!d||d.pointer!==e.pointerId)return;
+        const dx=e.clientX-d.x,dy=e.clientY-d.y;
+        if(!d.ready){if(Math.hypot(dx,dy)>12)clearLiveSeatDrag();return;}
+        if(!d.moved&&Math.hypot(dx,dy)>6)d.moved=true;
+        if(!d.moved)return;
+        d.button.style.setProperty('--dx',dx+'px');d.button.style.setProperty('--dy',dy+'px');
+        const target=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-live-seat]');
+        const legal=target && (table.seatMoveTargets?.[d.player]||[]).includes(Number(target.dataset.liveSeat));
+        const next=legal?target:null;
+        if(d.target!==next){d.target?.classList.remove('drop-target');d.target=next;d.target?.classList.add('drop-target')}
+      }
+      async function finishLiveSeatDrag(e) {
+        trackLiveSeatDrag(e);const d=liveSeatDrag;if(!d)return;
+        suppressTap=true;clearTimeout(d.timer);
+        if(!d.ready||!d.moved){
+          const keep=d.ready;
+          clearLiveSeatDrag();if(keep)setSeatEdit(true);return;
+        }
+        const target=d.target;
+        const to=target?Number(target.dataset.liveSeat):null;
+        const rect=target?target.getBoundingClientRect():d.origin;
+        const dx=rect.left+rect.width/2-d.origin.left-d.origin.width/2;
+        const dy=rect.top+rect.height/2-d.origin.top-d.origin.height/2;
+        const from=getComputedStyle(d.button).transform;
+        const pointer=d.pointer;d.pointer=null;
+        if(d.button.hasPointerCapture(pointer))d.button.releasePointerCapture(pointer);
+        setSeatEdit(false);
+        document.querySelectorAll('#table .drop-allowed,#table .drop-target').forEach(el=>el.classList.remove('drop-allowed','drop-target'));
+        d.button.style.setProperty('--dx',dx+'px');d.button.style.setProperty('--dy',dy+'px');
+        const dest=getComputedStyle(d.button).transform;
+        if(!matchMedia('(prefers-reduced-motion: reduce)').matches&&d.button.animate){
+          d.animation=d.button.animate([{transform:from},{transform:dest}],{duration:150,easing:'cubic-bezier(.2,.8,.2,1)'});
+          try{await d.animation.finished}catch{}
+        }
+        if(liveSeatDrag!==d)return;
+        liveSeatDrag=null;
+        if(to!==null&&!waiting&&!blocked)await command('move-seat',{id:d.player,to});
+        resetLiveCard(d);
+        if(syncPending&&!checkingTimer)queueMicrotask(syncHost);
+      }
+      document.addEventListener('pointermove',trackLiveSeatDrag);
+      document.addEventListener('contextmenu',e=>{if(e.target.closest('#table [data-player-id]'))e.preventDefault()});
       function clearSeatDrag() {
         if (!seatDrag) return;
         const { button, target, id } = seatDrag;
@@ -2121,6 +2307,7 @@
       document.addEventListener('pointermove', trackSeatDrag);
       document.addEventListener('lostpointercapture', e => {
         if (seatDrag?.id === e.pointerId) clearSeatDrag();
+        if (liveSeatDrag?.pointer === e.pointerId) clearLiveSeatDrag();
       });
       document.addEventListener('click', (e) => {
         if (suppressTap && e.detail) {
@@ -2129,7 +2316,7 @@
           return;
         }
         const b = e.target.closest('[data-a]');
-        if (!b || b.disabled) return;
+        if (!b || b.disabled || b.getAttribute('aria-disabled') === 'true') return;
         if (e.detail && b.closest('#pad,.allin')) return;
         action(b.dataset.a);
       });
@@ -2141,16 +2328,19 @@
       }
       document.addEventListener('pointerdown', (e) => {
         suppressTap = false;
-        if (waiting || blocked || e.button !== 0 || !e.isPrimary || gesture || seatDrag) return;
+        if (waiting || blocked || e.button !== 0 || !e.isPrimary || gesture || seatDrag || liveSeatDrag) return;
         const zone = e.target.closest('#pad,.allin');
+        if(zone&&seatEditMode)setSeatEdit(false);
         if (!zone) {
           const button = e.target.closest('button[data-a]');
+          if(seatEditMode&&!button?.dataset.playerId&&!button?.matches('.live-empty'))setSeatEdit(false);
+          if (button?.dataset.playerId && hand && g.stage==='play' && beginLiveSeatDrag(e,button)) return;
           if (button?.matches('.seat.physical[data-a^="setupSeat:"]:not(.empty):not(:disabled)') && !guest && !hand && !seatDrag) {
             seatDrag = { id:e.pointerId, x:e.clientX, y:e.clientY, button, moved:false };
             button.setPointerCapture(e.pointerId);
             return;
           }
-          if (e.pointerType !== 'mouse' && button && !button.disabled)
+          if (e.pointerType !== 'mouse' && button && !button.disabled && button.getAttribute('aria-disabled') !== 'true')
             touchButton = {id:e.pointerId,x:e.clientX,y:e.clientY,button};
           return;
         }
@@ -2190,11 +2380,12 @@
         let b;
         if (a.mode === 'raise' || (-y > 30 && -y > Math.abs(x) * 0.8)) {
           a.mode = 'raise';
-          const bounds = document.querySelector('.sizes').getBoundingClientRect();
+          const range = $('betRange');
+          const bounds = range.getBoundingClientRect();
           if (e.clientY < bounds.bottom + 12 && e.clientY > bounds.top - 35) {
-            const buttons=document.querySelectorAll('.sizes button');
-            const idx=Math.max(0,Math.min(buttons.length-1,Math.floor(((e.clientX-bounds.left)/bounds.width)*buttons.length)));
-            b=buttons[idx];
+            range.value = Math.round((e.clientX-bounds.left-10)/(bounds.width-20)*range.max);
+            if (options(g).raise) updateBetRange(true);
+            b = document.querySelector('.confirm-bet');
           }
         } else if (y > 42 && y > Math.abs(x) * 1.15) {
           a.mode = 'undo';
@@ -2215,10 +2406,12 @@
       document.addEventListener('pointermove', track);
       document.addEventListener('pointercancel', e => {
         if (seatDrag?.id === e.pointerId) clearSeatDrag();
+        if (liveSeatDrag?.pointer === e.pointerId) clearLiveSeatDrag();
         touchButton=null;clearGesture();
       });
-      window.addEventListener('blur', () => { clearSeatDrag();touchButton=null;clearGesture(); });
+      window.addEventListener('blur', () => { clearSeatDrag();clearLiveSeatDrag();touchButton=null;clearGesture(); });
       document.addEventListener('pointerup', (e) => {
+        if (liveSeatDrag?.pointer === e.pointerId) return finishLiveSeatDrag(e);
         if (seatDrag?.id === e.pointerId) return finishSeatDrag(e);
         if (touchButton?.id === e.pointerId) {
           const t=touchButton;
@@ -2239,26 +2432,38 @@
         if (a.mode === 'all') return act('all', null, a.ready);
         if (b && !b.disabled) action(b.dataset.a);
       });
-      // Detect a pause/resume from Telegram or another host tab without overwriting
-      // any in-flight move. A stale write still fails the server revision check.
-      let checkingTimer = false;
-      setInterval(async () => {
-        if (!table || waiting || saving || blocked || checkingTimer || document.hidden || seatDrag) return;
-        checkingTimer = true;
-        const before = table.revision;
+      // The public event stream only signals that state changed. Read the
+      // authoritative authenticated host view before replacing an idle panel.
+      let checkingTimer=false, syncPending=false;
+      async function syncHost() {
+        if (!table || waiting || saving || queue || blocked || checkingTimer ||
+            document.hidden || seatDrag || liveSeatDrag || gesture || touchButton) {syncPending=true;return;}
+        syncPending=false;checkingTimer=true;
+        const before=table.revision;
         try {
-          const fresh = await request({type:'read'});
-          if (waiting || saving || blocked || seatDrag || table.revision !== before) return;
-          if ((fresh.timer?.pausedRemainingMs != null) !== paused()) await command('read');
-          else if (fresh.revision === before) { table.timer = fresh.timer; clock(); }
-          else if (hand && fresh.hand && fresh.movesRevision === table.movesRevision) {
-            table = fresh;
-            if (!$('sheet').open) render();
-            else clock();
+          const fresh=await request({type:'read'});
+          if(waiting || saving || queue || blocked || seatDrag || liveSeatDrag || gesture || touchButton || table.revision!==before) {syncPending=true;return;}
+          if(fresh.revision===before) {table.timer=fresh.timer;clock();return;}
+          const sameHand=hand && fresh.hand && fresh.movesRevision===table.movesRevision && fresh.role===table.role;
+          const sameMode=fresh.timer?.seating===table.timer?.seating &&
+            (!fresh.timer?.seating && fresh.timer?.pausedRemainingMs!=null)===paused();
+          if(sameHand && sameMode) {
+            table=fresh;if(!$('sheet').open)render();else clock();
+          } else {
+            // A foreign move/seat/hand changed the revision. An idle client
+            // should adopt that response, not leave stale controls visible.
+            const hadSheet=$('sheet').open;
+            await command('read',{},false,fresh);
+            if(hadSheet)note('Стол обновлён');
           }
-          else if (!hand && setupSelected === null && !guest && !$('sheet').open && seats.every((id,i) => id === table.seats[i]) && dealer === (table.dealer || order.find(id => !table.busted.includes(id)))) await command('read');
-        } catch {} finally { checkingTimer = false; }
-      }, 3000);
+        } catch {} finally {
+          checkingTimer=false;
+        }
+      }
+      setInterval(syncHost,3000);
+      document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncHost()});
+      const hostStream=new EventSource(location.pathname.replace(/\/host\/?$/, '/stream'));
+      hostStream.addEventListener('state',()=>{syncPending=true;syncHost()});
       function openPanel(){
         window.Telegram?.WebApp?.ready();window.Telegram?.WebApp?.expand();
         command('read');

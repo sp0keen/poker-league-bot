@@ -13,18 +13,26 @@
 #hand-bar span { display: block; color: var(--text-2); overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
 #h-pot { font-size: 1.65rem; color: var(--gold) }
 #h-action { font-size: 1.27rem; color: var(--green) }
+.levelcard.seating .level-timer { color: var(--gold) }
+#hand-bar.seating { grid-template-columns: 1fr; text-align: center }
+#hand-bar.seating #hand-name { color: var(--gold); font-size: 1.65rem; font-weight: 700 }
+#hand-bar.seating #h-pot,
+#hand-bar.seating > div + div { display: none }
 .has-hands.standings { padding-inline: .8rem }
 .has-hands table { font-size: 1rem }
 .has-hands th, .has-hands td { padding-inline: .1rem }
 .has-hands th:first-child { width: 6% }
-.has-hands th:nth-child(2) { width: 23% }
+.has-hands th:nth-child(2) { width: 21% }
 .has-hands th:nth-child(3) { width: 12% }
-.has-hands th:nth-child(4), .has-hands th:nth-child(5) { width: 16% }
+.has-hands th:nth-child(4) { width: 14% }
+.has-hands th:nth-child(5) { width: 20% }
 .has-hands th:nth-child(6) { width: 13% }
 .has-hands tbody tr { cursor: pointer }
 .has-hands .actor .name { color: var(--green) }
 .has-hands .pin .name { box-shadow: inset 0 -2px var(--gold) }
-.has-hands .stack { font-weight: 650 }
+.has-hands .stack { font-weight: 650; white-space: normal; line-height: 1.15 }
+.has-hands .stack-chips, .has-hands .stack-bb { display: inline-block; white-space: nowrap }
+.has-hands .stack-bb { display:block; margin-top:.08em; color: var(--text-2); font-size: .78em; font-weight: 500 }
 .has-hands .leader, .has-hands .bet { color: var(--gold) }
 @media (min-width: 1000px) and (orientation: landscape) {
   .levelcard:has(#hand-bar:not([hidden])) .level-timer { padding-block: .7rem }
@@ -41,7 +49,7 @@
   .has-hands th { font-size: .82rem }
   .has-hands table { font-size: .9rem }
 }
+#hand-bar #hand-name { white-space: normal }
 @media (max-width: 374px) {
-  #hand-name { white-space: normal }
   #h-action { font-size: .92rem }
 }

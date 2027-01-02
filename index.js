@@ -330,17 +330,14 @@ function levelBadgeHtml(points) {
   const level = levelOf(p);
   const tierName = levelTierName(level);
   if (level >= 10) {
-    return `<p>🏅 <b>Уровень 10/10 (макс.)</b> — ${tierName}</p>`;
+    return `<p><b>Уровень 10/10 (макс.)</b> — ${tierName}</p><p>●●●●●●●●●● ${p} очков</p>`;
   }
-  const curMin = LEVEL_THRESHOLDS[level - 1];
   const nextMin = LEVEL_THRESHOLDS[level];
-  const span = nextMin - curMin;
-  const into = p - curMin;
-  const filled = Math.round((10 * into) / span);
-  const bar = '▓'.repeat(filled) + '░'.repeat(10 - filled);
+  const filled = Math.floor((10 * p) / nextMin);
+  const bar = '●'.repeat(filled) + '○'.repeat(10 - filled);
   return (
-    `<p>🏅 <b>Уровень ${level}/10</b> — ${tierName}</p>` +
-    `<p>${bar} ${into}/${span} очков до уровня ${level + 1}</p>`
+    `<p><b>Уровень ${level}/10</b> — ${tierName}</p>` +
+    `<p>${bar} ${p}/${nextMin} очков до уровня ${level + 1}</p>`
   );
 }
 
@@ -377,7 +374,7 @@ function pickBadgeTitle(telegramId, holdersIndex) {
 function titlesLineHtml(telegramId, holdersIndex) {
   const held = DYNAMIC_TITLES.filter(t => holdersIndex.get(telegramId)?.has(t.id));
   if (!held.length) return '';
-  return `<p>🏅 <b>Титулы:</b> ${held.map(t => t.emoji).join(' ')}</p>`;
+  return `<p><b>Титулы</b> ${held.map(t => t.emoji).join(' ')}</p>`;
 }
 
 // полный справочник — все титулы, что означают, кто держит сейчас. Титулы не выдаются навсегда,
@@ -392,7 +389,7 @@ function achievementsLineHtml(telegramId) {
     .filter(Boolean)
     .map(a => a.emoji)
     .join(' ');
-  return `<p>🎖 <b>Достижения:</b> ${emojis}</p>`;
+  return `<p><b>Достижения</b> ${emojis}</p>`;
 }
 
 function resultsNameMap(results) {
@@ -557,10 +554,9 @@ function gameRows(state) {
     ...(state && canRebuyNow(state) && hasRebuyCandidate(state) ? [BTN_REBUY] : [])
   ];
   // Пауза также блокирует действия пульта на последнем уровне.
-  const timerRow = state && state.timer ? [isTimerPaused(state) ? BTN_RESUME : BTN_PAUSE] : [];
+  const timerRow = state && state.timer && !state.timer.seating ? [isTimerPaused(state) ? BTN_RESUME : BTN_PAUSE] : [];
   return [
     ...(topRow.length ? [topRow] : []),
-    ...(SCOREBOARD_URL ? [[BTN_HOST]] : []),
     [...timerRow, BTN_CANCEL],
     ...(canAddPlayer(state) ? [[BTN_ADD_PLAYER]] : []),
     [BTN_GAME_RULES, BTN_TRANSFER_HOST],
@@ -1552,8 +1548,8 @@ async function createGame(ctx, pending) {
       // которое может позже вырасти, если кто-то присоединится в процессе (см. poolAfterRebuysSoFar)
       originalN: N
     },
-    // таймер уровня стартует вместе с игрой (см. "таймер уровней")
-    timer: { levelEndsAt: Date.now() + levels[0].minutes * 60000, pausedRemainingMs: null, pins: {}, watchers: [] },
+    hostBreak: { reason: 'seating', eliminated: [], eligible: [] },
+    timer: { seating: true, levelEndsAt: null, pausedRemainingMs: levels[0].minutes * 60000, pins: {}, watchers: [] },
     players,
     rebuys: {},
     knockouts: {},
@@ -1824,11 +1820,11 @@ function levelDurationMs(state, idx) {
 }
 
 function timerRemainingMs(state, now = Date.now()) {
-  return Math.max(0, isTimerPaused(state) ? state.timer.pausedRemainingMs : state.timer.levelEndsAt - now);
+  return Math.max(0, state.timer.pausedRemainingMs ?? state.timer.levelEndsAt - now);
 }
 
 function setTimerRemaining(state, remainingMs) {
-  if (isTimerPaused(state)) state.timer.pausedRemainingMs = remainingMs;
+  if (state.timer.seating || isTimerPaused(state)) state.timer.pausedRemainingMs = remainingMs;
   else state.timer.levelEndsAt = Date.now() + remainingMs;
 }
 
@@ -1846,7 +1842,7 @@ function fmtCountdown(ms) {
 function timerText(state, now = Date.now()) {
   const { levels, rebuyRule } = state.structure;
   const idx = state.blindLevel || 0;
-  const icon = isTimerPaused(state) ? '⏸' : '⏱';
+  const icon = state.timer.seating ? 'Рассадка' : isTimerPaused(state) ? '⏸' : '⏱';
   if (!hasNextLevel(state)) return `${icon} Ур. ${idx + 1} · ${blindsLabel(levels[idx])} · последний уровень`;
   const remaining = timerRemainingMs(state, now);
   const parts = [`${icon} Ур. ${idx + 1}`, fmtCountdown(remaining), blindsLabel(levels[idx]), `далее ${blindsLabel(levels[idx + 1])}`];
@@ -1970,7 +1966,7 @@ function scoreboardView(state) {
     levels,
     blindLevel: state.blindLevel || 0,
     lastRebuyLevel: lastRe,
-    timer: state.timer ? { levelEndsAt: state.timer.levelEndsAt, pausedRemainingMs: state.timer.pausedRemainingMs } : null,
+    timer: state.timer ? { levelEndsAt: state.timer.levelEndsAt, pausedRemainingMs: state.timer.pausedRemainingMs, seating: state.timer.seating, pauseStartedAt: state.timer.pauseStartedAt, playStartedAt: state.timer.playStartedAt } : null,
     players: state.players,
     rebuys: state.rebuys,
     knockouts: state.knockouts,
@@ -2085,7 +2081,7 @@ async function removeTimerMessage(state) {
 // действие организатора, пришедшее в этот момент
 function advanceLevelsByTimer(ownerId) {
   const state = getState(ownerId);
-  if (!state || !state.timer || isTimerPaused(state)) return false;
+  if (!state || !state.timer || state.timer.seating || isTimerPaused(state)) return false;
   const now = Date.now();
   let advanced = false;
   while (hasNextLevel(state) && state.timer.levelEndsAt <= now) {
@@ -2142,6 +2138,7 @@ function setTimerPaused(ctx, paused) {
   const ownerId = gameOwnerId(ctx);
   const state = getState(ownerId);
   if (!state) return showPanel(ctx, 'Нет активной игры.', replyKb(menuRows(ctx)));
+  if (state.timer?.seating) return showPanel(ctx, 'Рассадка. Таймер запустится с первой раздачей.', gameRows(state));
   if (state.timer && hands.setPaused(state, paused)) {
     setState(ownerId, state);
     refreshTimerMessage(ownerId, { force: true });
@@ -2722,7 +2719,7 @@ function showRatingPage(ctx, mode, page, season = seasonYear()) {
   const total = rating.length;
   page = Math.min(page, Math.max(0, Math.ceil(total / RATING_PAGE_SIZE) - 1));
   const rows = rating.slice(page * RATING_PAGE_SIZE, (page + 1) * RATING_PAGE_SIZE);
-  const period = season ? `Сезон ${season}` : 'За всё время';
+  const period = `Сезон ${season}`;
   const cols = ratingColumnsForMode(mode);
   const holdersIndex = titleHoldersIndex(getTitleHolders());
 
@@ -2770,22 +2767,20 @@ bot.action(/^rat:(points|wins|knockouts|avgPoints|roiChips|roiRub|winningsChips|
   showRatingPage(ctx, ctx.match[1], Number(ctx.match[2]), Number(ctx.match[3] ?? seasonYear()));
 });
 
-// таблица метрик без заголовка — используется и в /me (без имени), и в чужом профиле (с именем)
+// Общая карточка для /me и профиля другого игрока.
 function statsBodyHtml(p, season = seasonYear()) {
-  const mixed = season === seasonYear();
   const rating = getRatingPage('points', 0, -1, season);
   const index = rating.findIndex(row => row.telegram_id === p.telegram_id);
   const rank = index < 0 ? '—' : `${index + 1}/${rating.length}`;
   const stats = rating[index] || {};
   const adv = getPlayerAdvancedStats(p.telegram_id, season);
-  const career = mixed ? getPlayerAdvancedStats(p.telegram_id) : adv;
-  const games = mixed ? p.games : adv.games;
-  const wins = mixed ? p.wins : stats.wins || 0;
+  const games = stats.games || 0;
+  const wins = stats.wins || 0;
   const winrate = games ? Math.round((100 * wins) / games) : 0;
-  const itmRate = games ? Math.round((100 * (career.itm || 0)) / games) : 0;
+  const itmRate = games ? Math.round((100 * (adv.itm || 0)) / games) : 0;
   const avgPlace = adv.avg_place ? adv.avg_place.toFixed(1) : '—';
   const avgPoints = adv.avg_points != null ? String(Math.round(adv.avg_points * 10) / 10) : '—';
-  const bestGameRow = getPlayerBestGame(p.telegram_id, mixed ? 0 : season);
+  const bestGameRow = getPlayerBestGame(p.telegram_id, season);
   const bestGame = bestGameRow
     ? `<a href="https://t.me/${BOT_USERNAME}?start=game_${bestGameRow.game_id}">${bestGameRow.total_points} очк.</a>`
     : '—';
@@ -2804,55 +2799,59 @@ function statsBodyHtml(p, season = seasonYear()) {
 
   const h2h = getHeadToHead(p.telegram_id, season);
 
-  const groups = [
-    [['📈 Место', rank], ['💯 Очков', stats.total_points || 0]],
-    [['🥇 Побед', `${wins} (${winrate}%)`], ['🎮 Игр', games], ['💵 В призовых', `${career.itm || 0} (${itmRate}%)`]],
-    [['🆓 Бесплатных', career.free_games || 0], ['💵 Платных', career.paid_games || 0]],
-    [['🎯 Средний балл', avgPoints], ['📊 Среднее место', avgPlace], ['🏆 Лучший результат', bestGame]],
-    [['🔫 Knockouts', stats.knockouts || 0], ['💸 Re-entry', stats.rebuys || 0]],
-    [
-      ['😈 Заклятый враг', h2h.nemesis ? esc(h2h.nemesis.name) : '—'],
-      ['🎯 Личная жертва', h2h.victim ? esc(h2h.victim.name) : '—']
-    ],
-    [
-      ['🎰 Выиграно фишек', chipsWinnings],
-      ['📉 Потрачено фишек', chipsInvested],
-      ['📊 Результат фишками', signed(chipsResult.profit)],
-      ['⚖️ ROI фишками', roiText(chipsResult.roi)]
-    ],
-    [
-      ['💰 Выиграно рублей', `${winnings} ₽`],
-      ['🔻 Потрачено рублей', `${invested} ₽`],
-      ['📊 Результат рублями', `${signed(rubResult.profit)} ₽`],
-      ['⚖️ ROI рублями', roiText(rubResult.roi)]
-    ]
-  ];
-
-  if (mixed) {
-    groups[1].forEach(row => row[0] += ' за всё время');
-    groups[2].forEach(row => row[0] += ' за всё время');
-    groups[3][2][0] += ' за всё время';
-  }
-  const last = mixed ? getRatingPage('points', 0, -1).find(row => row.telegram_id === p.telegram_id) : stats;
-  groups[3].push([mixed ? 'Последний результат за всё время' : 'Последний результат', lastResultLabel(last || {})]);
   const [hands, vpip, pfr, bets, chances, cbets, flopChances] = getHandStats(p.telegram_id, season);
   const rate = (n, d) => d ? `${Math.round(100 * n / d)}% (${n}/${d})` : '—';
-  groups.splice(1, 0, [
-    ['Записано раздач', hands],
-    ['VPIP', rate(vpip, hands)],
-    ['PFR', rate(pfr, hands)],
-    ['3-Bet', rate(bets, chances)],
-    ['C-Bet флоп', rate(cbets, flopChances)]
-  ]);
+  const period = season ? `Сезон ${season}` : 'За всё время';
+  const section = (title, rows) => {
+    const body = rows.map(([label, ...values]) => {
+      const cells = values.map(value => `<td align="right"><b>${value}</b></td>`).join('');
+      return `<tr><td>${label}</td>${cells}</tr>`;
+    }).join('');
+    return `<h3>${title}</h3><table>${body}</table>`;
+  };
 
-  const SPACER = '<tr><td colspan="2"></td></tr>';
-  const body = groups
-    .map(rows => rows.map(([label, value]) => `<tr><td>${label}</td><td align="center"><b>${value}</b></td></tr>`).join(''))
-    .join(SPACER);
-
-  const titlesLine = mixed ? titlesLineHtml(p.telegram_id, titleHoldersIndex(getTitleHolders())) : "";
+  const titlesLine = titlesLineHtml(p.telegram_id, titleHoldersIndex(getTitleHolders()));
   const achievementsLine = achievementsLineHtml(p.telegram_id);
-  return levelBadgeHtml(p.total_points) + `<p>Очки за всё время: ${p.total_points}</p>` + titlesLine + achievementsLine + `<h2>${season ? "Сезон " + season : "За всё время"}</h2><table>${body}</table>`;
+  return (
+    `<h2>${esc(p.display_name)}</h2>` +
+    '<h3>Прогресс</h3>' +
+    levelBadgeHtml(p.total_points) + titlesLine + achievementsLine +
+    `<h2>${period}</h2>` +
+    section('Игры', [
+      ['Всего', games],
+      ['Победы', `${wins} (${winrate}%)`],
+      ['В призах', `${adv.itm || 0} (${itmRate}%)`],
+      ['Бесплатные', adv.free_games || 0],
+      ['Платные', adv.paid_games || 0],
+      ['Лучший результат', bestGame],
+      ['Последний результат', lastResultLabel(stats)]
+    ]) +
+    section('Рейтинг', [
+      ['Место в рейтинге', rank],
+      ['Очки', stats.total_points || 0],
+      ['Среднее место', avgPlace],
+      ['Средний балл', avgPoints],
+      ['Knockouts', stats.knockouts || 0],
+      ['Re-entry', stats.rebuys || 0]
+    ]) +
+    section('Финансы', [
+      ['Показатель', 'Фишки', 'Рубли'],
+      ['Выигрыш', chipsWinnings, winnings],
+      ['Расходы', chipsInvested, invested],
+      ['Итог', signed(chipsResult.profit), signed(rubResult.profit)],
+      ['ROI', roiText(chipsResult.roi), roiText(rubResult.roi)]
+    ]) +
+    section('Раздачи', [
+      ['VPIP', rate(vpip, hands)],
+      ['PFR', rate(pfr, hands)],
+      ['3-Bet', rate(bets, chances)],
+      ['C-Bet на флопе', rate(cbets, flopChances)]
+    ]) +
+    section('Соперники', [
+      ['Заклятый враг', h2h.nemesis ? esc(h2h.nemesis.name) : '—'],
+      ['Личная жертва', h2h.victim ? esc(h2h.victim.name) : '—']
+    ])
+  );
 }
 
 function meHtml(ctx) {
@@ -2883,7 +2882,7 @@ bot.action(/^stats:(\d+):(\d+)$/, ctx => {
 function otherPlayerStatsHtml(telegramId, season) {
   const p = getPlayerByTelegramId(telegramId);
   if (!p) return '<p>Игрок не найден.</p>';
-  return `<h2>👤 ${esc(p.display_name)}</h2>` + statsBodyHtml(p, season);
+  return statsBodyHtml(p, season);
 }
 
 // у админа под чужим профилем — кнопки управления этим игроком

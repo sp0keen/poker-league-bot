@@ -24,6 +24,7 @@ const STACK_UNAVAILABLE = 'Пульт нужно начать до первой 
 // A player returning in the break after their actual elimination is dealt
 // into the next hand. Other returning players enter at their physical BB.
 function reentryMode(s, id) {
+  if(s.tracker?.hand)return 'bb';
   const last = s.handHistory?.at(-1);
   if (!s.tracker || !last) return 'immediate';
   const bust = s.log.findLast(e => e.type === 'BUST' && e.id === id);
@@ -31,7 +32,7 @@ function reentryMode(s, id) {
 }
 function reentryOptions(s, context) {
   const policy = context?.getReentryPolicy?.(s) || {available:false,max:0,reason:'Re-entry недоступен'};
-  const reason = s.tracker?.hand ? 'Сначала закрой раздачу' : isPaused(s) ? 'Игра на паузе' :
+  const reason = isPaused(s) ? 'Игра на паузе' : s.tracker?.hand&&!liveSeatOpen(s) ? 'Сначала закрой раздачу' :
     !policy.available ? policy.reason || 'Re-entry сейчас недоступен' : null;
   const max = policy.max || 0;
   return { max, reason, candidates: reason ? [] : s.busted.filter(id => (s.rebuys[id] || 0) < max)
@@ -52,8 +53,13 @@ function reenter(s, id, context, expectedEntryMode) {
   s.rebuys[id] = (s.rebuys[id] || 0) + 1;
   const event = { type:'REBUY', id, bustedIndex, entryMode, at:new Date().toISOString() };
   if (entryMode==='immediate' && s.tracker) event.previousDealer=s.tracker.dealer;
+  if(s.tracker?.hand) {
+    // Register the new stack without changing the immutable hand in progress.
+    event.duringHand=s.tracker.hand.n;
+    s.tracker.stacks[id]=s.chipStack;
+    waitForBB(s,id);
+  } else rosterChange(s,event);
   s.log.push(event);
-  rosterChange(s, event);
   // Returning immediately may change a heads-up table into a multi-way table.
   // Keep the BB rotating from its previous physical seat as the lineup changes.
   if (entryMode==='immediate' && s.tracker) {
@@ -115,7 +121,7 @@ function movesRevision(s) {
     s.hostSeats, s.timer?.pausedRemainingMs, s.timer?.pauseStartedAt]));
 }
 function isPaused(s) {
-  return s.timer?.pausedRemainingMs != null;
+  return !s.timer?.seating && s.timer?.pausedRemainingMs != null;
 }
 // Both Telegram and the authenticated host panel operate on the same persisted timer.
 function setPaused(s, paused, now = Date.now()) {
@@ -170,6 +176,46 @@ function saveSeats(s, seats, dealer, manualButton = false) {
     s.tracker.dealer = dealer;
   }
 }
+function liveSeatOpen(s) {
+  const h=s.tracker?.hand;
+  return !!h && !isPaused(s) && handEngine(h).replay(h).stage==='play';
+}
+function reservedSeats(h) {
+  return [h?.deadButton?h.buttonSeat:null,h?.deadSB?h.smallSeat:null].filter(Number.isInteger);
+}
+function seatMoveTargets(s,id) {
+  if (!liveSeatOpen(s) || s.busted.includes(id)) return [];
+  const seats=physicalSeats(s),from=seats.indexOf(id),reserved=reservedSeats(s.tracker.hand),out=[];
+  if (from<0) return out;
+  for(const direction of [-1,1]) for(let d=1;d<MAX_SEATS;d++){
+    const i=(from+direction*d+MAX_SEATS)%MAX_SEATS;
+    if(seats[i] || reserved.includes(i)) break;
+    if(!out.includes(i)) out.push(i);
+  }
+  return out;
+}
+function moveSeat(s,input) {
+  check(Number.isInteger(input.to) && seatMoveTargets(s,input.id).includes(input.to),
+    'Можно пересесть только в свободное место без смены очереди');
+  const seats=physicalSeats(s),from=seats.indexOf(input.id);
+  seats[from]=null;seats[input.to]=input.id;s.hostSeats=seats;
+  s.log.push({type:'SEAT_MOVE',id:input.id,from,to:input.to,at:new Date().toISOString()});
+}
+function joinNext(s,input,context) {
+  check(liveSeatOpen(s));
+  const seats=physicalSeats(s),i=input.seat-1;
+  check(Number.isInteger(i) && i>=0 && i<MAX_SEATS && !seats[i] && !reservedSeats(s.tracker.hand).includes(i));
+  check(context?.getAvailablePlayers && context?.ensurePlayerStack);
+  const player=context.getAvailablePlayers().find(p=>String(p.telegram_id)===input.id);
+  check(player&&!Object.hasOwn(s.players,input.id));
+  context.ensurePlayerStack(s);
+  const id=String(player.telegram_id);
+  s.players[id]=player.display_name;s.rebuys[id]=0;s.knockouts[id]=0;
+  s.tracker.stacks[id]=s.chipStack;
+  s.hostWaiting=[...new Set([...waiting(s),id])];
+  seats[i]=id;s.hostSeats=seats;
+  s.log.push({type:'JOIN',id,duringHand:s.tracker.hand.n,at:new Date().toISOString()});
+}
 function join(s, input, context) {
   check(!s.tracker?.hand, 'Состав меняется между раздачами');
   check(Object.keys(s.players).length < MAX_SEATS, 'Все 10 мест заняты');
@@ -203,12 +249,13 @@ function handView(s) {
   const e = handEngine(h),
     g = e.replay(h);
   const map = (values) => Object.fromEntries(t.order.map((id, i) => [id, values[i]]));
+  const pendingStacks=Object.fromEntries(waiting(s).filter(id=>!g.seated.includes(t.order.indexOf(id))).map(id=>[id,t.stacks[id]]));
   return {
     n: h.n,
     stage: g.stage,
     street: g.street,
     actor: t.order[g.actor] || null,
-    stack: map(g.stack),
+    stack: {...t.stacks, ...map(g.stack), ...pendingStacks},
     put: map(g.put),
     pot: e.pot(g),
     ante: g.ante,
@@ -220,7 +267,7 @@ function handView(s) {
 function nextLevel(s, now = Date.now()) {
   const levels = s.structure?.levels || [], idx = s.blindLevel || 0;
   check(idx + 1 < levels.length, 'Следующего уровня нет');
-  const prevRemainingMs = s.timer ? Math.max(0, isPaused(s) ? s.timer.pausedRemainingMs : s.timer.levelEndsAt - now) : null;
+  const prevRemainingMs = s.timer ? Math.max(0, s.timer.pausedRemainingMs ?? s.timer.levelEndsAt - now) : null;
   const lv = levels[idx + 1];
   s.blindLevel = idx + 1;
   if (s.timer) setLevelRemaining(s, lv.minutes * 60000, now);
@@ -228,7 +275,7 @@ function nextLevel(s, now = Date.now()) {
   return lv;
 }
 function setLevelRemaining(s, ms, now = Date.now()) {
-  if (isPaused(s)) s.timer.pausedRemainingMs = ms;
+  if (s.timer.seating || isPaused(s)) s.timer.pausedRemainingMs = ms;
   else s.timer.levelEndsAt = now + ms;
 }
 function canUndoEvent(s) {
@@ -236,6 +283,9 @@ function canUndoEvent(s) {
   if (!e) return false;
   if (e.type === 'LEVEL') return (s.blindLevel || 0) > 0;
   if (e.type === 'KO_EDIT') return s.log[e.index]?.type === 'BUST';
+  if (e.type === 'SEAT_MOVE') {const seats=physicalSeats(s);return seats[e.to]===e.id && seats[e.from]===null;}
+  if (e.type === 'JOIN' && e.duringHand && t?.hand && !t.order.includes(e.id)) return Object.hasOwn(s.players,e.id);
+  if(e.type==='REBUY'&&e.duringHand===t?.hand?.n&&t?.hand&&waiting(s).includes(e.id))return Number(s.rebuys[e.id])>0;
   if (e.handNo) return false; // a settled hand is unwound as a unit, not by changing one stack
   if (!['JOIN','REBUY','BUST'].includes(e.type)) return false;
   if (!t) return true;
@@ -245,15 +295,27 @@ function canUndoEvent(s) {
 function undoEvent(s, now = Date.now(), context) {
   check(canUndoEvent(s), 'Сначала отмени более поздние действия или раздачу');
   const e = s.log.pop();
+  const liveJoin=e.type==='JOIN' && e.duringHand && s.tracker?.hand && !s.tracker.order.includes(e.id);
+  const liveReentry=e.type==='REBUY'&&s.tracker?.hand&&e.duringHand===s.tracker.hand.n&&waiting(s).includes(e.id);
   // The next hand may have been opened but not played. Remove its forced bets
   // before changing the roster; the immutable pre-hand stacks are still intact.
-  if (!['LEVEL','KO_EDIT'].includes(e.type) && s.tracker?.hand) {
+  if (!['LEVEL','KO_EDIT','SEAT_MOVE'].includes(e.type) && !liveJoin && !liveReentry && s.tracker?.hand) {
     if (s.tracker.hand.waitingBefore) s.hostWaiting = s.tracker.hand.waitingBefore.slice();
     s.tracker.hand = null;
     s.hostBreak = null;
   }
-  rosterChange(s, e, true);
-  if (e.type === 'REBUY') {
+  if (liveJoin) {
+    s.hostWaiting=waiting(s).filter(id=>id!==e.id);
+    delete s.tracker.stacks[e.id];
+    s.hostSeats=physicalSeats(s).map(id=>id===e.id?null:id);
+  } else if(liveReentry){
+    s.hostWaiting=waiting(s).filter(id=>id!==e.id);
+    s.tracker.stacks[e.id]=0;
+  } else rosterChange(s,e,true);
+  if (e.type==='SEAT_MOVE') {
+    const seats=physicalSeats(s);seats[e.to]=null;seats[e.from]=e.id;s.hostSeats=seats;
+    if(s.tracker&&!s.tracker.hand) s.tracker.order=seats.filter(Boolean);
+  } else if (e.type === 'REBUY') {
     s.busted.splice(e.bustedIndex, 0, e.id); s.rebuys[e.id]--;
   } else if (e.type === 'BUST') {
     s.busted = s.busted.filter(id=>id!==e.id);
@@ -312,7 +374,10 @@ function hostView(s, availablePlayers = [], context) {
     movesRevision: movesRevision(s),
     order: ids,
     seats,
-    candidates: t?.hand ? [] : availablePlayers.map((p) => ({ id: String(p.telegram_id), name: p.display_name })),
+    candidates: availablePlayers.filter(p=>!Object.hasOwn(s.players,String(p.telegram_id))).map(p=>({id:String(p.telegram_id),name:p.display_name})),
+    liveSeatOpen: liveSeatOpen(s),
+    reservedSeats: reservedSeats(t?.hand),
+    seatMoveTargets: liveSeatOpen(s)?Object.fromEntries(seats.filter(Boolean).map(id=>[id,seatMoveTargets(s,id)])):{},
     players: s.players,
     busted: s.busted,
     chipStack: s.chipStack,
@@ -320,6 +385,7 @@ function hostView(s, availablePlayers = [], context) {
     level: currentLevel(s),
     timer: s.timer ? {
       levelEndsAt: s.timer.levelEndsAt,
+      seating: s.timer.seating,
       pausedRemainingMs: s.timer.pausedRemainingMs ?? null,
       pauseStartedAt: s.timer.pauseStartedAt ?? null,
       lastLevel: (s.blindLevel || 0) >= s.structure.levels.length - 1
@@ -340,6 +406,9 @@ function hostView(s, availablePlayers = [], context) {
     gameNo: s.gameNo,
     denoms: t?.hand?.denoms || [],
     canRewind: canRewind(s),
+    canUndoLast: canUndoLast(s),
+    canUndoWhilePaused: isPaused(s) && canUndoLast(s),
+    undoLastKind: undoLastKind(s),
     canUndoEvent: canUndoEvent(s) || (!!s.log.at(-1)?.handNo && canRewind(s)),
     canUndoLevel: s.log.at(-1)?.type === 'LEVEL' && canUndoEvent(s),
     rebuys: s.rebuys, knockouts: s.knockouts,
@@ -379,7 +448,9 @@ function deal(s) {
     unit,
     denoms,
     level: { sb, bb, ante },
+    shortBBAllIn: true,
     moves: [],
+    moveLogIndices: [],
     ...(pending.length ? {sitOut, waitingBefore:pending, waitingAfter:pending.filter(id=>id!==plan?.admitted)} : {}),
     at: Date.now()
   };
@@ -387,6 +458,13 @@ function deal(s) {
   check(!plan || t.order[opening.bb] === plan.bb, 'Проверь рассадку и большой блайнд');
   t.dealer = s.hostDealer = dealer;
   if (pending.length) s.hostWaiting = t.hand.waitingAfter;
+  if (s.timer?.seating) {
+    const start = s.timer.playStartedAt ?? Date.parse(s.date);
+    const stopped = s.timer.pauseStartedAt ?? start;
+    s.timer.playStartedAt = s.timer.pauseStartedAt ? start + t.hand.at - stopped : t.hand.at;
+    delete s.timer.seating;
+    setPaused(s, false, t.hand.at);
+  }
   s.hostBreak = null;
 }
 function setup(s, { order, stacks, dealer, seats, manualButton }) {
@@ -453,6 +531,7 @@ function finish(s, by, again) {
     s.log.push(entry);
   }
   t.order.forEach((id, i) => {
+    if(!g.seated.includes(i)&&waiting(s).includes(id))return;
     t.stacks[id] = g.stack[i];
   });
   // Heads up the button is the small blind. Advance the BB first, even after a knockout.
@@ -460,6 +539,9 @@ function finish(s, by, again) {
   t.dealer = waitingPlan(s, physicalSeats(s))?.dealer || t.order[alive[0]];
   s.hostDealer = t.dealer;
   t.hand = null;
+  // Physical shifts can rotate the array's index zero without changing clockwise order.
+  // Pending guests only join this order after the old immutable hand is settled.
+  t.order = physicalSeats(s).filter(Boolean);
   t.floor = s.log.length;
   if (again) deal(s);
   return busts.length;
@@ -486,7 +568,13 @@ function advanceHand(s, context, hold = false, by) {
   const eligible = reentryOptions(next,context).candidates.filter(p=>p.entryMode==='immediate' && eliminated.includes(p.id)).map(p=>p.id);
   if (eligible.length) next.hostBreak = {reason:'reentry',eliminated,eligible};
   else if (active(next).length < 2) next.hostBreak = {reason:'finished',eliminated,eligible:[]};
-  else if (hold) next.hostBreak = {reason:'seating',eliminated,eligible:[]};
+  else if (hold) {
+    next.hostBreak = {reason:'seating',eliminated,eligible:[]};
+    if (next.timer) {
+      setPaused(next, true);
+      next.timer.seating = true;
+    }
+  }
   else deal(next);
   Object.assign(s,next);
   return count;
@@ -497,13 +585,17 @@ function canRewind(s) {
     last &&
     s.tracker &&
     !s.tracker.hand?.moves.length &&
-    last.order.length === Object.keys(s.players).length && last.order.every(id=>Object.hasOwn(s.players,id)) &&
+    last.order.every(id=>Object.hasOwn(s.players,id)) &&
+    Object.keys(s.players).filter(id=>!last.order.includes(id)).every(id=>last.seats?.includes(id) &&
+      s.log.slice(0,last.logIndex).some(e=>e.type==='JOIN' && e.id===id && e.duringHand===last.hand.n)) &&
     s.log.slice(last.logIndex).every((e) => e.type === 'LEVEL' || e.handNo === last.hand.n)
   );
 }
 function rewind(s) {
   check(canRewind(s), 'Состав уже изменился');
   const { order, seats, hand, logIndex } = s.handHistory.pop();
+  const extra=Object.keys(s.players).filter(id=>!order.includes(id));
+  const extraStacks=Object.fromEntries(extra.map(id=>[id,s.tracker.stacks[id]]));
   changeStats(s, order, handEngine(hand).replay(hand), -1);
   s.log = s.log.filter((e, i) => {
     if (i < logIndex || e.handNo !== hand.n) return true;
@@ -514,23 +606,72 @@ function rewind(s) {
   s.hostSeats = seats || Array.from({ length: MAX_SEATS }, (_, i) => order[i] || null);
   s.hostDealer = hand.deadButton ? order.find((id, i) => hand.start[i] && !hand.sitOut?.includes(i)) : order[hand.d];
   s.hostBreak = null;
-  if (hand.waitingBefore) s.hostWaiting = hand.waitingAfter.slice();
+  const returning=s.log.filter(e=>e.type==='REBUY'&&e.duringHand===hand.n&&!s.busted.includes(e.id)).map(e=>e.id);
+  if (hand.waitingBefore || extra.length || returning.length) s.hostWaiting = [...new Set([...(hand.waitingAfter||[]),...extra,...returning])];
   s.tracker = {
     order,
     hand,
-    stacks: Object.fromEntries(order.map((id, i) => [id, hand.start[i]])),
+    stacks: {...Object.fromEntries(order.map((id, i) => [id, hand.start[i]])),...extraStacks,...Object.fromEntries(returning.map(id=>[id,s.chipStack]))},
     dealer: s.hostDealer,
     floor: logIndex
   };
+}
+// Undo the latest player action or, between hands, the latest roster event.
+// Reopening a settled hand and removing its final move is one transaction;
+// never leave a completed hand eligible for the automatic advance timer.
+// Each move records how many tournament events existed at that point. This
+// orders level changes (including while a hand is frozen at its original
+// blinds) against moves, even after undoing a later move or reloading.
+function moveLogIndex(s,h,i) {
+  const idx=h.moveLogIndices?.[i];
+  if (Number.isSafeInteger(idx) && idx>=0) return idx;
+  // Legacy hands have only their turn timestamp; preserve compatibility.
+  let n=s.log.length;
+  while(n && Date.parse(s.log[n-1].at)>h.at) n--;
+  return n;
+}
+function undoLastKind(s) {
+  const h=s.tracker?.hand, last=s.handHistory?.at(-1)?.hand;
+  if (canUndoEvent(s)) {
+    const event=s.log.at(-1), kind=event.type==='LEVEL'?'level':'event';
+    const relevant=h?.moves.length?h:(canRewind(s)&&last?.moves.length?last:null);
+    if (!relevant || moveLogIndex(s,relevant,relevant.moves.length-1)<s.log.length) return kind;
+  }
+  return h?.moves.length?'move':canRewind(s)?'rewind':canUndoEvent(s)?(s.log.at(-1).type==='LEVEL'?'level':'event'):null;
+}
+function canUndoLast(s) { return !!undoLastKind(s); }
+function undoLast(s, context) {
+  const kind=undoLastKind(s);
+  check(kind);
+  const next=structuredClone(s);
+  if (kind==='level'||kind==='event') {
+    undoEvent(next, Date.now(), context);
+    Object.assign(s,next);
+    return;
+  }
+  if (kind==='rewind') {
+    rewind(next);
+    if (next.timer?.seating) {
+      delete next.timer.seating;
+      setPaused(next, false);
+    }
+  }
+  const h=next.tracker.hand;
+  h.moves=h.moves.slice(0,-1);
+  if (h.moveLogIndices) h.moveLogIndices=h.moveLogIndices.slice(0,-1);
+  handEngine(h).replay(h);
+  h.at=isPaused(next) && Number.isFinite(next.timer.pauseStartedAt) ? next.timer.pauseStartedAt : Date.now();
+  Object.assign(s,next);
 }
 // Called synchronously on the latest state read after the HTTP body. Only setState persists a valid command.
 function update(s, input, context) {
   const t = s.tracker;
   let busts = 0;
-  check(!isPaused(s) || ['pause', 'resume', 'level', 'undo-level', 'ko'].includes(input.type), 'Игра на паузе. Сначала продолжи игру.');
+  check(!isPaused(s) || (['pause', 'resume', 'level', 'undo-level', 'ko'].includes(input.type) || (input.type==='undo-last' && canUndoLast(s))), 'Игра на паузе. Сначала продолжи игру.');
   switch (input.type) {
     case 'pause':
     case 'resume':
+      check(!s.timer?.seating, 'Таймер запустится после рассадки');
       setPaused(s, input.type === 'pause');
       break;
     case 'level':
@@ -539,6 +680,9 @@ function update(s, input, context) {
     case 'undo-level':
       check(s.log.at(-1)?.type === 'LEVEL', 'Последнее событие не смена уровня');
       undoEvent(s,Date.now(),context);
+      break;
+    case 'undo-last':
+      undoLast(s, context);
       break;
     case 'undo-event':
       if (s.log.at(-1)?.handNo && canRewind(s)) rewind(s);
@@ -552,6 +696,12 @@ function update(s, input, context) {
       break;
     case 'join':
       join(s, input, context);
+      break;
+    case 'join-next':
+      joinNext(s,input,context);
+      break;
+    case 'move-seat':
+      moveSeat(s,input);
       break;
     case 'reentry':
       reenter(s, input.id, context, input.expectedEntryMode);
@@ -587,6 +737,9 @@ function update(s, input, context) {
         }
       }
       engine.replay(h, moves);
+      let prefix=0;
+      while(prefix<moves.length && prefix<h.moves.length && JSON.stringify(moves[prefix])===JSON.stringify(h.moves[prefix])) prefix++;
+      h.moveLogIndices=moves.map((_,i)=>i<prefix?moveLogIndex(s,h,i):s.log.length);
       h.moves = moves;
       h.at = Date.now();
       break;
@@ -604,8 +757,16 @@ function update(s, input, context) {
       break;
     case 'void':
       check(t?.hand);
-      if(t.hand.waitingBefore) s.hostWaiting = t.hand.waitingBefore.slice();
+      if(t.hand.waitingBefore) s.hostWaiting = [...new Set([...t.hand.waitingBefore,...waiting(s)])];
       t.hand = null;
+      break;
+    case 'restart-hand':
+      check(t?.hand);
+      // Restart exactly this hand: keep the frozen blinds, button, seating and pre-hand stacks.
+      t.hand.moves=[];
+      t.hand.moveLogIndices=[];
+      t.hand.at=Date.now();
+      handEngine(t.hand).replay(t.hand);
       break;
     case 'off':
       throw Error('Ручное изменение стеков отключено');

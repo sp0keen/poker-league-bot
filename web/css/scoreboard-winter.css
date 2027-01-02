@@ -183,8 +183,7 @@ body {
 }
 
 .step::before { background: #2e5166 }
-.step.past::before { background: #61bbd1 }
-.cur::before { background: linear-gradient(90deg, #61bbd1 50%, #2e5166 50%) }
+.step::after { background: #61bbd1 }
 .dot { background: #143649; border-color: #47728a }
 .past .dot { background: #19536c; border-color: #61bbd1 }
 .cur .dot {

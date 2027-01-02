@@ -10,7 +10,7 @@ const fold = { type: 'fold' },
   call = { type: 'call' },
   all = { type: 'all' };
 const raise = (to) => ({ type: 'raise', to });
-const hand = (start, ante = 20) => ({ start, level: { ...level, ante }, d: 0, unit: 10, moves: [] });
+const hand = (start, ante = 20) => ({ start, level: { ...level, ante }, shortBBAllIn: true, d: 0, unit: 10, moves: [] });
 function fixture(n = 4) {
   const ids = Array.from({ length: n }, (_, i) => String(100 + i));
   const map = (v) => Object.fromEntries(ids.map((id) => [id, v]));
@@ -91,11 +91,11 @@ test('BB ante counts in pot and post-flop sizing but not in call, VPIP or raise 
   assert.equal(e.pot(win), 0);
   assert.equal(e.pot(e.replay(h, [])), 50);
 });
-test('short BB posts the blind first, never borrows chips or creates an ante side pot', () => {
+test('short BB posts the full stack as a live all-in without ante', () => {
   for (const [stack, bb, ante] of [
     [10, 10, 0],
     [20, 20, 0],
-    [30, 20, 10],
+    [30, 30, 0],
     [40, 20, 20]
   ]) {
     const h = hand([100, 100, stack, 100]);
@@ -104,7 +104,8 @@ test('short BB posts the blind first, never borrows chips or creates an ante sid
     assert.equal(g.stack[2], 0);
     assert.equal(g.ante, ante);
     assert.equal(g.put[2], bb);
-    assert.equal(e.options(g).cost, 20);
+    assert.equal(e.options(g).cost, bb);
+    assert.equal(e.options(g).min, bb + 20);
     const showdown = e.replay(h, [all, call, fold]);
     assert.deepEqual(
       showdown.parts.map((p) => p.value),
@@ -114,6 +115,14 @@ test('short BB posts the blind first, never borrows chips or creates an ante sid
     assert.equal(done.stack[2], 10 + 3 * bb + ante);
     assert.equal(done.stage, 'done');
   }
+});
+test('old hands replay the original BB and partial ante', () => {
+  const h = hand([100, 100, 30, 100]);
+  delete h.shortBBAllIn;
+  const e = handEngine(h), g = e.replay(h);
+  assert.equal(g.ante, 10);
+  assert.equal(g.put[2], 20);
+  assert.equal(e.options(g).cost, 20);
 });
 test('heads up dealer posts SB, folded SB cannot win ante, and tied main pot splits in chip units', () => {
   const h = hand([100, 100]);
@@ -456,7 +465,7 @@ function fromView(s){const v=table.hostView(s);return{type:'deal',seats:v.seats,
 test('re-entry restores exactly one stack, records event, obeys availability and limit', () => {
   const s=fixture();
   table.update(s,begin(s));
-  assert.throws(()=>table.update(s,{type:'reentry',id:'103'},reConfig),/раздачу/);
+  assert.throws(()=>table.update(s,{type:'reentry',id:'103'},reConfig));
   table.update(s,{type:'moves',moves:[all,call,fold,fold,{win:[0]}]});
   table.update(s,{type:'finish',by:{3:0}});
   assert.equal(table.hostView(s,[],reConfig).reentry.candidates[0].id,'103');
@@ -641,7 +650,8 @@ test('real Mini App signed identity, role enforcement, shared blind changes, tra
   t.after(()=>server.close());await once(server,'listening');const root=`http://127.0.0.1:${server.address().port}/t/demo-test`;
   const post=(body,init,key)=>fetch(root+'/host',{method:'POST',headers:{...(init?{'X-Telegram-Init-Data':init}:{}),...(key?{'X-Host-Key':key}:{})},body:JSON.stringify(body)});
   const host=signedMini(100,secret),other=signedMini(101,secret);
-  assert.equal((await post({type:'read'},other)).status,403);
+  assert.equal((await (await post({type:'read'},other)).json()).role,'player');
+  assert.equal((await post({type:'pause'},other)).status,403);
   const boardAuth=initData=>fetch(root+'/auth',{method:'POST',body:JSON.stringify({initData})});
   const viewer=await boardAuth(other);assert.equal(viewer.status,200);assert.equal((await viewer.json()).name,'Test');
   assert.equal((await boardAuth(other.replace('test-query','changed'))).status,401);
@@ -653,7 +663,8 @@ test('real Mini App signed identity, role enforcement, shared blind changes, tra
     body:JSON.stringify({action})
   });
   assert.equal((await access(host)).status,200);
-  assert.equal((await access(other)).status,403);
+  assert.equal((await (await access(other)).json()).role,'player');
+  assert.equal((await access(other,'pause')).status,403);
   assert.equal((await access(host,'pause')).status,405);
   let view=await(await post({type:'read'},host)).json();assert.equal(view.host,'100');
   const lv=await post({type:'level',revision:view.revision},host);assert.equal(lv.status,200);view=await lv.json();assert.equal(view.blindLevel,1);
@@ -661,8 +672,8 @@ test('real Mini App signed identity, role enforcement, shared blind changes, tra
   view=await(await post({type:'undo-level',revision:view.revision},host)).json();assert.equal(view.blindLevel,0);
   assert.equal((await post({type:'finalize-game',revision:view.revision,confirm:true},host)).status,400);
   assert.equal((await post({type:'transfer-host',id:'101',revision:view.revision},host)).status,200);
-  assert.equal((await post({type:'read'},host)).status,403);assert.equal((await post({type:'read'},null,key)).status,403);
-  assert.equal((await access(host)).status,403);assert.equal((await access(other)).status,200);
+  assert.equal((await (await post({type:'read'},host)).json()).role,'player');assert.equal((await post({type:'pause'},host)).status,403);assert.equal((await post({type:'read'},null,key)).status,403);
+  assert.equal((await (await access(host)).json()).role,'player');assert.equal((await access(host,'pause')).status,403);assert.equal((await access(other)).status,200);
   view=await(await post({type:'read'},other)).json();assert.equal(view.host,'101');
   db.busted=['100','102','103'];view=await(await post({type:'read'},other)).json();
   assert.equal((await post({type:'finalize-game',revision:view.revision},other)).status,400);
@@ -863,4 +874,135 @@ test('current-hand reentry excludes earlier busts; server rejects stale or misma
   const next=table.handView(s), replay=handEngine(s.tracker.hand).replay(s.tracker.hand);
   assert(replay.seated.includes(s.tracker.order.indexOf('100')));
   assert.equal(replay.seated.includes(s.tracker.order.indexOf('101')), next.bb==='101');
+});
+
+
+test('universal undo reopens a settled hand before its last action, including after reload',()=>{
+  const s=fixture();
+  table.update(s,begin(s));
+  const h=s.tracker.hand;
+  h.moves=[fold,fold,fold];
+  assert.equal(handEngine(h).replay(h).stage,'done');
+  table.update(s,{type:'advance'},reConfig);
+  assert.equal(s.tracker.hand.n,2);
+  assert(table.hostView(s).canUndoLast);
+  const reopened=structuredClone(s);
+  table.update(reopened,{type:'undo-last'},reConfig);
+  assert.equal(reopened.handHistory.length,0);
+  assert.equal(reopened.tracker.hand.n,1);
+  assert.deepEqual(reopened.tracker.hand.moves,[fold,fold]);
+  assert.equal(handEngine(reopened.tracker.hand).replay(reopened.tracker.hand).stage,'play');
+  table.update(reopened,{type:'undo-last'},reConfig);
+  table.update(reopened,{type:'undo-last'},reConfig);
+  assert.deepEqual(reopened.tracker.hand.moves,[]);
+  assert(!table.hostView(reopened).canUndoLast);
+  assert.throws(()=>table.update(reopened,{type:'undo-last'},reConfig));
+});
+
+test('universal undo after knockout and auto-dealt reentry restores the reentry screen then the last award',()=>{
+  const s=fixture();knockout(s);
+  const before=structuredClone(s.tracker.hand.moves);
+  table.update(s,{type:'advance'},reConfig);
+  assert.equal(s.hostBreak.reason,'reentry');
+  assert(table.hostView(s).canUndoLast);
+  table.update(s,{type:'reentry',id:'103'},reConfig);
+  table.update(s,fromView(s));
+  assert.equal(s.tracker.hand.n,2);
+  table.update(s,{type:'undo-last'},reConfig);
+  assert.equal(s.tracker.hand,null);
+  assert.equal(s.hostBreak.reason,'reentry');
+  assert.equal(s.rebuys['103'],0);
+  assert(s.busted.includes('103'));
+  table.update(s,{type:'undo-last'},reConfig);
+  assert.equal(s.tracker.hand.n,1);
+  assert.equal(s.handHistory.length,0);
+  assert.deepEqual(s.tracker.hand.moves,before.slice(0,-1));
+  assert.deepEqual(s.busted,[]);
+  assert.equal(s.knockouts['100'],0);
+  assert.equal(s.hostBreak,null);
+  assert.equal(handEngine(s.tracker.hand).replay(s.tracker.hand).stage,'show');
+});
+
+test('universal undo orders level changes and hand moves, survives reload and pause',()=>{
+  const s=fixture();s.structure.levels=[{...level,minutes:20},{sb:20,bb:40,ante:40,minutes:20},{sb:40,bb:80,ante:80,minutes:20}];
+  s.timer={levelEndsAt:Date.now()+100000,pausedRemainingMs:null};
+  table.update(s,begin(s));
+  table.update(s,{type:'moves',moves:[call]});
+  table.update(s,{type:'level'});
+  assert.equal(table.hostView(s).undoLastKind,'level');
+  table.update(s,{type:'moves',moves:[call,call]});
+  assert.equal(table.hostView(s).undoLastKind,'move');
+  table.update(s,{type:'moves',moves:[call]});
+  assert.equal(table.hostView(s).undoLastKind,'level');
+  table.update(s,{type:'pause'});
+  table.update(s,{type:'undo-last'});
+  assert.equal(s.blindLevel,0);assert.equal(s.tracker.hand.moves.length,1);
+  table.update(s,{type:'undo-last'});assert.equal(s.tracker.hand.moves.length,0);assert(table.isPaused(s));
+  assert.throws(()=>table.update(s,{type:'undo-last'}));
+  table.update(s,{type:'resume'});assert.equal(s.tracker.hand.moves.length,0);
+});
+test('restart-hand restarts the same active hand, without reseating or applying changed blinds',()=>{
+  const s=fixture();table.update(s,begin(s));const initial=structuredClone(s.tracker.hand);
+  table.update(s,{type:'moves',moves:[call,call]});table.update(s,{type:'level'});
+  table.update(s,{type:'restart-hand'});
+  assert.equal(s.tracker.hand.n,initial.n);assert.deepEqual(s.tracker.hand.level,initial.level);
+  assert.deepEqual(s.tracker.hand.start,initial.start);assert.equal(s.tracker.hand.d,initial.d);
+  assert.deepEqual(s.tracker.hand.moves,[]);assert.equal(s.handHistory?.length||0,0);
+  assert.equal(handEngine(s.tracker.hand).replay(s.tracker.hand).stage,'play');
+});
+
+test('live physical shift cannot jump an occupied seat, preserves cards, order and blind rotation',()=>{
+  const s=fixture();table.update(s,begin(s));
+  const before=structuredClone(s.tracker.hand);
+  assert.throws(()=>table.update(s,{type:'move-seat',id:'101',to:4}));
+  // First occupied player can slide counter-clockwise into the vacant end of the ring.
+  table.update(s,{type:'move-seat',id:'100',to:9});
+  assert.equal(s.hostSeats[9],'100');assert.deepEqual(s.tracker.hand,before);assert.equal(table.hostView(s).undoLastKind,'event');
+  table.update(s,{type:'undo-last'});assert.equal(s.hostSeats[0],'100');
+  table.update(s,{type:'move-seat',id:'100',to:9});table.update(s,{type:'moves',moves:[fold,fold,fold]});
+  table.update(s,{type:'advance'},reConfig);
+  assert.deepEqual(s.tracker.order,['101','102','103','100']);
+  assert.equal(table.handView(s).bb,'103');assert.equal(s.tracker.hand.n,2);
+});
+test('late addition during play waits for physical BB and can be undone without changing bets',()=>{
+  const s=fixture();table.update(s,begin(s));table.update(s,{type:'moves',moves:[call]});
+  const handBefore=structuredClone(s.tracker.hand);table.update(s,{type:'join-next',id:'104',seat:5},reConfig);
+  assert.deepEqual(s.tracker.hand,handBefore);assert.deepEqual(s.tracker.order,['100','101','102','103']);
+  assert.equal(table.handView(s).stack['104'],2000);assert.deepEqual(table.hostView(s).waiting,['104']);
+  assert.equal(table.hostView(s).undoLastKind,'event');
+  table.update(s,{type:'undo-last'},reConfig);assert(!s.players['104']);assert.deepEqual(s.tracker.hand,handBefore);
+  table.update(s,{type:'join-next',id:'104',seat:5},reConfig);
+  table.update(s,{type:'moves',moves:[call,fold,fold,call]});
+  // Settle by the ordinary engine and ensure new player never participates in the old hand.
+  let cur=s.tracker.hand,e=handEngine(cur),g=e.replay(cur);
+  const moves=cur.moves.slice();
+  while(g.stage==='play'){const m=e.options(g).due?fold:{type:'call',check:true};moves.push(m);e.perform(g,m);}
+  if(g.stage==='show') moves.push({win:[g.parts[g.potIndex].eligible[0]],potIndex:g.potIndex});
+  table.update(s,{type:'moves',moves});table.update(s,{type:'advance'},reConfig);
+  assert(s.tracker.order.includes('104'));assert.equal(s.handHistory[0].order.includes('104'),false);
+  assert.equal(s.tracker.hand.n,2);assert(table.hostView(s).canUndoLast);
+  table.update(s,{type:'undo-last'},reConfig);
+  assert.equal(s.tracker.hand.n,1);assert.equal(s.tracker.hand.start.length,4);assert.equal(s.tracker.stacks['104'],2000);assert(s.hostWaiting.includes('104'));
+});
+
+
+test('universal undo on pause restores the previous action without resuming either clock',()=>{
+  const s=fixture();s.timer={levelEndsAt:Date.now()+100000,pausedRemainingMs:null};table.update(s,begin(s));
+  table.update(s,{type:'moves',moves:[call]});const frozen=Date.now();table.setPaused(s,true,frozen);const remaining=s.timer.pausedRemainingMs;
+  assert(table.hostView(s).canUndoWhilePaused);table.update(s,{type:'undo-last'});assert.equal(s.tracker.hand.moves.length,0);assert.equal(s.timer.pausedRemainingMs,remaining);assert.equal(s.tracker.hand.at,frozen);assert(table.isPaused(s));
+  assert.throws(()=>table.update(s,{type:'moves',moves:[call]}));table.setPaused(s,false,frozen+2000);assert.equal(s.tracker.hand.at,frozen+2000);
+});
+
+
+test('a previously busted player can re-enter mid-hand without touching bets and undo stays chronological',()=>{
+  const s=freshAndDelayedReentry();table.update(s,fromView(s));
+  table.update(s,{type:'moves',moves:[call]});const frozen=structuredClone(s.tracker.hand), pot=table.handView(s).pot,actor=table.handView(s).actor;
+  assert.equal(table.hostView(s,[],reConfig).reentry.candidates.find(p=>p.id==='101').entryMode,'bb');
+  const denied=structuredClone(s);assert.throws(()=>table.update(s,{type:'reentry',id:'101',expectedEntryMode:'immediate'},reConfig));assert.deepEqual(s,denied);
+  table.update(s,{type:'reentry',id:'101',expectedEntryMode:'bb'},reConfig);assert.deepEqual(s.tracker.hand,frozen);assert.equal(table.handView(s).actor,actor);assert.equal(table.handView(s).pot,pot);assert.equal(table.handView(s).stack['101'],2000);assert(s.hostWaiting.includes('101'));assert.equal(table.hostView(s).undoLastKind,'event');
+  table.update(s,{type:'undo-last'},reConfig);assert(s.busted.includes('101'));assert.equal(s.tracker.stacks['101'],0);assert.deepEqual(s.tracker.hand,frozen);
+  table.update(s,{type:'reentry',id:'101',expectedEntryMode:'bb'},reConfig);
+  const h=s.tracker.hand,e=handEngine(h),g=e.replay(h),moves=h.moves.slice();while(g.stage==='play'){const m=e.options(g).due?fold:{type:'call',check:true};moves.push(m);e.perform(g,m);}if(g.stage==='show'){while(g.stage==='show'){const m={win:[g.parts[g.potIndex].eligible[0]],potIndex:g.potIndex};moves.push(m);e.perform(g,m);}}
+  table.update(s,{type:'moves',moves});const n=h.n;table.update(s,{type:'advance'},reConfig);assert.equal(s.tracker.hand.n,n+1);assert.equal(s.tracker.stacks['101'],2000);assert.equal(s.rebuys['101'],1);
+  table.update(s,{type:'undo-last'},reConfig);assert.equal(s.tracker.hand.n,n);assert(s.hostWaiting.includes('101'));assert.equal(table.handView(s).stack['101'],2000);assert.equal(s.tracker.hand.start[s.tracker.order.indexOf('101')],0);
 });

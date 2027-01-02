@@ -51,12 +51,17 @@ function handEngine({ start: stacks, level: { sb: small, bb: BB, ante = 0 }, uni
       stage: 'play',
       stat: ids.map((i) => [+seated.includes(i), 0, 0, 0, 0, 0, 0])
     };
-    // Big blind first. The BB ante is dead money: it never changes the call, raise,
-    // refund or side-pot thresholds, and is awarded only with the main pot.
     if (sb != null) pay(g, sb, small);
-    pay(g, bb, BB);
-    g.ante = Math.min(ante, g.stack[bb]);
-    g.stack[bb] -= g.ante;
+    // Keep the original posting rule when replaying hands saved before this change.
+    if (h.shortBBAllIn && g.stack[bb] < BB + ante) {
+      pay(g, bb, g.stack[bb]);
+      g.ante = 0;
+      g.high = Math.max(g.put[bb], g.put[sb] ?? 0);
+    } else {
+      pay(g, bb, BB);
+      g.ante = Math.min(ante, g.stack[bb]);
+      g.stack[bb] -= g.ante;
+    }
     g.sbPosted = g.put[sb] ?? 0;
     g.bbPosted = g.put[bb];
     g.pending = able(g);
@@ -67,7 +72,6 @@ function handEngine({ start: stacks, level: { sb: small, bb: BB, ante = 0 }, uni
     const i = g.actor,
       max = g.stack[i] + g.put[i],
       // A lone player with chips only has to match actual all-in contributions.
-      // The nominal BB still applies when several players can wager.
       high = able(g).length === 1 ? Math.min(g.high, Math.max(...live(g).map(j => g.put[j]))) : g.high,
       due = Math.max(0, high - g.put[i]),
       min = g.high + g.step;

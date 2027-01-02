@@ -1,5 +1,6 @@
 const http = require('http');
 const hands = require('./handTable');
+const handEngine = require('./handEngine');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -98,6 +99,38 @@ function startScoreboardServer({ port, host, gameEvents, getActiveGames, toView,
     return actor && (authorizeHost ? authorizeHost(actor.id,ownerId) : actor.id===Number(ownerId)) ? actor : null;
   }
 
+  function identityCookie(user) {
+    const payload=Buffer.from(JSON.stringify({id:Number(user.id),exp:Math.floor(Date.now()/1000)+86400})).toString('base64url');
+    const sig=crypto.createHmac('sha256',botToken).update('board-session:'+payload).digest('hex');
+    return 'poker_board_session='+payload+'.'+sig+'; Path=/t/; Max-Age=86400; HttpOnly; Secure; SameSite=Lax';
+  }
+  function cookieUser(req) {
+    const raw=String(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('poker_board_session='))?.slice(20);
+    if(!raw||!botToken)return null;
+    try {
+      const [payload,sig,...extra]=raw.split('.');
+      if(extra.length||!payload||!/^[a-f0-9]{64}$/.test(sig||''))return null;
+      const expected=crypto.createHmac('sha256',botToken).update('board-session:'+payload).digest('hex');
+      if(!safeHostKey(expected,sig))return null;
+      const u=JSON.parse(Buffer.from(payload,'base64url').toString('utf8'));
+      return Number.isSafeInteger(u.id)&&u.id>0&&u.exp>Date.now()/1000?{id:u.id}:null;
+    } catch{return null;}
+  }
+  function resolveAccess(entry, req, token) {
+    const init=req.headers['x-telegram-init-data'];
+    const host=resolveHost(entry,token,init);
+    if(host)return {...host,role:'host'};
+    const actor=init?miniAppUser(init,botToken):cookieUser(req);
+    if(!actor)return null;
+    if(authorizeHost?authorizeHost(actor.id,entry.ownerId):actor.id===Number(entry.ownerId))return {...actor,role:'host'};
+    return Object.hasOwn(entry.state.players,String(actor.id))?{...actor,role:'player'}:null;
+  }
+  function playerTurn(state, actor) {
+    const hand=state.tracker?.hand;
+    if(!hand||hands.isPaused(state)||state.timer?.seating)return false;
+    const g=handEngine(hand).replay(hand);
+    return g.stage==='play' && String(state.tracker.order[g.actor])===String(actor.id);
+  }
   function findActive(key) {
     for (const { ownerId, state } of getActiveGames()) {
       if (state.boardKey === key) return { ownerId, state };
@@ -116,7 +149,8 @@ function startScoreboardServer({ port, host, gameEvents, getActiveGames, toView,
 
   function payload(key) {
     const view = viewFor(key) || { status: 'missing' };
-    return JSON.stringify({ ...view, viewers: clients.get(key)?.size || 0, serverNow: Date.now() });
+    const publicLog=view.log?.filter(e=>e.type!=='SEAT_MOVE');
+    return JSON.stringify({ ...view, ...(publicLog?{log:publicLog}:{}), viewers: clients.get(key)?.size || 0, serverNow: Date.now() });
   }
 
   function send(res, data) {
@@ -226,18 +260,35 @@ function startScoreboardServer({ port, host, gameEvents, getActiveGames, toView,
       }
       const reply = (code, data) => res.writeHead(code, { ...headers, 'Content-Type': 'application/json' }).end(JSON.stringify(data));
       if (req.method !== 'POST') return reply(405, {});
+      if(req.headers['sec-fetch-site']==='cross-site'||(!req.headers['x-host-key']&&!req.headers['x-telegram-init-data']&&req.headers['content-type']!=='application/json'))return reply(403,{});
       return readBody(req, 65536).then(async raw => {
         // Read after await, so the timer, a transfer or another tab cannot be overwritten.
         const entry = findActive(hostMatch[1]);
         if (!entry) return reply(403, {error:'Стол закрыт. Открой бота.'});
         const { state, ownerId } = entry;
         const input = JSON.parse(raw);
-        const actor=resolveHost(entry,req.headers['x-host-key'],req.headers['x-telegram-init-data']);
+        const actor=resolveAccess(entry,req,req.headers['x-host-key']);
         if (!actor) return reply(403,{error:'Нет доступа к пульту. Запроси /host в боте.'});
         const context = {getAvailablePlayers, ensurePlayerStack, getReentryPolicy,
           getTournamentView: getTournamentView ? s=>getTournamentView(s,ownerId,actor.id) : undefined};
-        const view = () => hands.hostView(state, !state.tracker?.hand && getAvailablePlayers ? getAvailablePlayers() : [], context);
+        const view = () => {
+          const full=hands.hostView(state, getAvailablePlayers ? getAvailablePlayers() : [], context);
+          if(actor.role==='host')return {...full,role:'host'};
+          return {...full,role:'player',playerId:String(actor.id),candidates:[],hostCandidates:[],liveSeatOpen:false,seatMoveTargets:{},canRewind:false,canUndoEvent:false,canUndoLevel:false,canUndoLast:playerTurn(state,actor)&&full.undoLastKind==='move'};
+        };
         if (input.type === 'read') return reply(200, view());
+        if(actor.role==='player') {
+          if(!['moves','player-undo'].includes(input.type)||!playerTurn(state,actor))return reply(403,{error:'Only the current player can record their action.'});
+          if(input.movesRevision!==hands.movesRevision(state))return reply(409,{error:'Table changed. Refresh.'});
+          const old=state.tracker.hand.moves;
+          if(input.type==='player-undo') {
+            if(!view().canUndoLast||!old.length)return reply(403,{error:'No action to undo.'});
+            input.type='moves';input.moves=old.slice(0,-1);
+          } else {
+            const move=input.moves?.at(-1);
+            if(!Array.isArray(input.moves)||input.moves.length!==old.length+1||JSON.stringify(input.moves.slice(0,-1))!==JSON.stringify(old)||!move||!['fold','call','raise','all'].includes(move.type)||Object.hasOwn(move,'win'))return reply(403,{error:'Only one new action is allowed.'});
+          }
+        }
         if (input.revision !== hands.revision(state)) {
           const sameHand = ['moves','advance'].includes(input.type) && state.tracker?.hand &&
             input.movesRevision === hands.movesRevision(state);
@@ -254,6 +305,7 @@ function startScoreboardServer({ port, host, gameEvents, getActiveGames, toView,
             return reply(200,{terminal:true,...result});
           } catch(e) { return reply(400,{error:e.message}); }
         }
+        const seating = state.timer?.seating;
         let busts;
         try {
           busts = hands.update(state, input, context);
@@ -262,7 +314,7 @@ function startScoreboardServer({ port, host, gameEvents, getActiveGames, toView,
         }
         setState(ownerId, state);
         reply(200, view());
-        if (['pause', 'resume', 'level', 'undo-level', 'undo-event'].includes(input.type) && onTimerChanged) {
+        if (onTimerChanged && (seating !== state.timer?.seating || ['pause', 'resume', 'level', 'undo-level', 'undo-event', 'undo-last'].includes(input.type))) {
           Promise.resolve().then(() => onTimerChanged(ownerId, state))
             .catch(e => console.error('Timer notification failed:', e.message));
         }
@@ -285,7 +337,7 @@ function startScoreboardServer({ port, host, gameEvents, getActiveGames, toView,
         res.writeHead(status, { ...baseHeaders, 'Content-Type': 'application/json; charset=utf-8' });
         res.end(JSON.stringify(data));
       };
-      if ((!req.headers['x-board-host'] && !req.headers['x-telegram-init-data']) || !control) return respond(401, {});
+      if ((!req.headers['x-board-host'] && !req.headers['x-telegram-init-data'] && !cookieUser(req)) || !control) return respond(401, {});
       if (req.headers['content-type'] !== 'application/json' || req.headers['sec-fetch-site'] === 'cross-site') {
         return respond(403, {});
       }
@@ -293,7 +345,9 @@ function startScoreboardServer({ port, host, gameEvents, getActiveGames, toView,
         const input = JSON.parse(raw);
         const table = findActive(key);
         if (!table) return respond(404, {});
-        if (!resolveHost(table,req.headers['x-board-host'],req.headers['x-telegram-init-data'])) return respond(403,{});
+        const access=resolveAccess(table,req,req.headers['x-board-host']);
+        if(!access)return respond(403,{});
+        if(access.role==='player')return input?.action==='options'?respond(200,{role:'player'}):respond(403,{});
         if (input?.action !== 'options' && (
           !['pause', 'bust', 'undo', 'join', 'rebuy'].includes(input?.action) ||
           typeof input.revision !== 'string'
@@ -346,7 +400,7 @@ function startScoreboardServer({ port, host, gameEvents, getActiveGames, toView,
             res.writeHead(401,{...baseHeaders,'Content-Type':'application/json; charset=utf-8'});
             return res.end(JSON.stringify({error:'Telegram authorization failed'}));
           }
-          res.writeHead(200,{...baseHeaders,'Content-Type':'application/json; charset=utf-8'});
+          res.writeHead(200,{...baseHeaders,'Content-Type':'application/json; charset=utf-8','Set-Cookie':identityCookie(user)});
           return res.end(JSON.stringify({name:[user.first_name,user.last_name].filter(Boolean).join(' ')||user.username||'Зритель'}));
         }
         const user = input && input.user;
@@ -361,7 +415,7 @@ function startScoreboardServer({ port, host, gameEvents, getActiveGames, toView,
           res.writeHead(401, { ...baseHeaders, 'Content-Type': 'application/json; charset=utf-8' });
           return res.end(JSON.stringify({ error: 'Telegram authorization failed' }));
         }
-        res.writeHead(200, { ...baseHeaders, 'Content-Type': 'application/json; charset=utf-8' });
+        res.writeHead(200, { ...baseHeaders, 'Content-Type': 'application/json; charset=utf-8', 'Set-Cookie':identityCookie(user) });
         res.end(JSON.stringify({ name: [user.first_name, user.last_name].filter(Boolean).join(' ') || user.username || 'Зритель' }));
       }).catch(() => res.end(JSON.stringify({ error: 'Invalid authorization request' })));
       return;

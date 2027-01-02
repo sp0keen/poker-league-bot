@@ -215,14 +215,21 @@ $('standings').addEventListener('click', event => {
 
 function renderHand(g) {
   const h = g.status === 'live' ? g.hand : null;
+  const seating = g.status === 'live' && (g.timer?.seating || h?.breakReason === 'seating');
+  $('hand-bar').classList.toggle('seating', seating);
   $('players').classList.toggle('has-hands', !!h);
-  $('hand-bar').hidden = $('stack-col').hidden = $('bet-col').hidden = !h;
+  $('hand-bar').hidden = !h && !seating;
+  $('stack-col').hidden = $('bet-col').hidden = !h;
   if (!h || !Object.hasOwn(g.players, pinnedPlayer)) pinnedPlayer = null;
+  if (seating) {
+    $('hand-name').textContent = 'Рассадка';
+    return;
+  }
   if (!h) return;
   const id = pinnedPlayer || h.actor;
-  const phase = h.stage === 'between' ? ({reentry:'Re-entry',seating:'Рассадка',finished:'Итоги'}[h.breakReason]||'Между раздачами') : h.stage === 'done' ? 'Итог' : h.stage === 'show' ? 'Вскрытие'
+  const phase = h.stage === 'between' ? ({reentry:'Re-entry',finished:'Итоги'}[h.breakReason]||'Между раздачами') : h.stage === 'done' ? 'Итог' : h.stage === 'show' ? 'Вскрытие'
     : ['Префлоп', 'Флоп', 'Тёрн', 'Ривер'][h.street];
-  $('hand-name').textContent = '№' + h.n + ' · ' + phase + (h.ante ? ' · Анте ' + fmt(h.ante) : '');
+  $('hand-name').textContent = 'Раздача №' + h.n + ' · ' + phase + (h.ante ? ' · Анте ' + fmt(h.ante) : '');
   $('h-pot').textContent = 'Банк ' + fmt(h.pot);
   $('h-actor').textContent = id ? g.players[id] : 'Раздача';
   $('h-action').textContent = id ? 'Стек ' + fmt(h.stack[id]) + ' · Ставка ' + fmt(h.put[id] || 0) : phase;
@@ -271,11 +278,14 @@ function renderStatic(g, d, fresh) {
   tbody.innerHTML = d.rows.map(r => {
     const cls = r.live ? '' : r.place === 1 ? 'winner' : 'out';
     const pts = signedPoints(r.points);
+    const chips = h?.stack[r.id];
+    const stackBb = Number.isFinite(chips) && Number.isFinite(bb) && bb > 0 ? chips / bb : null;
+    const bbText = stackBb === null ? '' : stackBb > 0 && stackBb < 0.1 ? '&lt;0,1' : fmt(Math.round(stackBb * 10) / 10);
     const ptsCls = r.points > 0 ? 'pos' : r.points < 0 ? 'neg' : '';
     return `<tr class="${cls}" data-key="${esc(r.id)}"><td class="place">${r.live ? '<span class="live" role="img" aria-label="В игре"></span>' : r.place}</td>` +
       `<td class="name" title="${esc(g.players[r.id])}">${esc(g.players[r.id])}${h?.waiting?.includes(r.id)?' <small title="Ожидает большой блайнд">Ждёт ББ</small>':''}</td><td class="r pts ${ptsCls}">${pts}</td>` +
       `<td class="r">${r.prize ? fmt(r.prize) : '—'}</td>` +
-      (h ? `<td class="stack${h.stack[r.id] === topStack ? ' leader' : ''}">${fmt(h.stack[r.id])}</td>` +
+      (h ? `<td class="stack${h.stack[r.id] === topStack ? ' leader' : ''}"><span class="stack-chips">${Number.isFinite(chips) ? fmt(chips) : "-"}</span>${bbText ? ` <span class="stack-bb">(${bbText} BB)</span>` : ""}</td>` +
         `<td class="bet">${h.put[r.id] ? fmt(h.put[r.id]) : '—'}</td>` : '') +
       `<td class="c">${r.rebuys}</td><td class="c">${r.ko}</td></tr>`;
   }).join('');
@@ -538,7 +548,7 @@ function render(g) {
   game = g;
   const overlay = $('overlay');
   $('stage').hidden = isBlank(g);
-  const paused = g?.status === 'live' && !$('stage').hidden && g.timer?.pausedRemainingMs != null;
+  const paused = g?.status === 'live' && !$('stage').hidden && !g.timer?.seating && g.timer?.pausedRemainingMs != null;
   $('pause-overlay').hidden = !paused;
   if ((paused || $('stage').hidden) && !$('chat-panel').hidden) toggleChat(false);
   $('stage').inert = paused || !$('auth-gate').hidden;
@@ -618,8 +628,9 @@ function renderTimers() {
   // уровень по таймеру в живом режиме меняет бот (раз в несколько секунд) — до этого просто 00:00
   if (!LIVE_KEY && !ended && !paused && t && cur < lv.length - 1 && left <= 0) return demoNextLevel(g);
 
-  const start = new Date(g.startedAt).getTime();
-  $('elapsed-t').textContent = hhmmss((ended && g.endedAt ? new Date(g.endedAt).getTime() : now()) - start);
+  const start = t?.playStartedAt ?? new Date(g.startedAt).getTime();
+  const current = t?.seating ? (t.pauseStartedAt ?? start) : now();
+  $('elapsed-t').textContent = hhmmss((ended && g.endedAt ? new Date(g.endedAt).getTime() : current) - start);
 
   const hasNext = cur < lv.length - 1;
   if (!ended && !paused && hasNext && warnedLevel !== cur && prevLeft > WARN_MS && left <= WARN_MS && left > 0) {
@@ -631,6 +642,7 @@ function renderTimers() {
   $('n-in').classList.toggle('message', !!message);
   $('n-in').setAttribute('aria-label', message || 'До следующего уровня');
   $('levelcard').classList.toggle('paused', paused);
+  $('levelcard').classList.toggle('seating', !ended && !!t?.seating);
   $('levelcard').classList.toggle('warning', !message && !!t && left <= WARN_MS);
   const levelTitle = `Уровень ${cur + 1}`;
   if ($('level-title').textContent !== levelTitle) $('level-title').textContent = levelTitle;
@@ -641,8 +653,11 @@ function renderTimers() {
   const timer = $('level-timer');
   timer.classList.toggle('running', !!timed && !paused && left > 0 && prevLeft >= left && prevLeft - left < 2000);
   timer.style.setProperty('--elapsed', elapsed);
+  const ladder = $('ladder');
+  ladder.style.setProperty('--elapsed', elapsed);
+  ladder.classList.toggle('running', timer.classList.contains('running'));
   prevLeft = timed && !paused ? left : null;
-  if (!disconnected) setStatus(ended ? 'Завершён' : paused ? 'Пауза' : LIVE_KEY ? 'В эфире' : 'Демо', ended || paused);
+  if (!disconnected) setStatus(ended ? 'Завершён' : t?.seating ? 'Рассадка' : paused ? 'Пауза' : LIVE_KEY ? 'В эфире' : 'Демо', ended || paused);
 
   const late = $('late');
   if (ended) {
@@ -865,6 +880,7 @@ const actionIcons = {
   join: lineIcon('<circle cx="8" cy="7" r="4"/><path d="M1 21a7 7 0 0 1 14 0M19 7v8m-4-4h8"/>')
 };
 let controlOptions = null;
+let sessionReauthShown=false;
 let controlPending = false;
 let controlRevision = 0;
 
@@ -882,7 +898,7 @@ function showChoices(title, choices = []) {
 
 async function sendControl(request) {
   const init = miniLaunch && window.Telegram?.WebApp?.initData;
-  const auth = init ? { 'X-Telegram-Init-Data': init } : { 'X-Board-Host': hostKey };
+  const auth = init ? { 'X-Telegram-Init-Data': init } : hostKey?{ 'X-Board-Host': hostKey }:{};
   const response = await fetch(`/t/${LIVE_KEY}/control`, {
     method: 'POST', headers: { 'Content-Type': 'application/json', ...auth }, body: JSON.stringify(request)
   });
@@ -891,6 +907,7 @@ async function sendControl(request) {
     history.replaceState(history.state, '', location.pathname + location.search);
     if (!chatName) showLoginWidget();
   }
+  if(response.status===401&&!init&&!hostKey&&chatName&&!sessionReauthShown){sessionReauthShown=true;showLoginWidget();}
   if ([401, 403, 404].includes(response.status)) return null;
   const result = await response.json();
   if (!response.ok) throw new Error(result.error || 'Не удалось выполнить действие');
@@ -900,12 +917,14 @@ async function sendControl(request) {
 function updateActions() {
   const options = controlOptions;
   const available = !!LIVE_KEY && game?.status === 'live' && !!options && !disconnected;
-  actions.hidden = !mobileActions.matches || !available;
-  hostEntry.hidden = mobileActions.matches || !available;
+  const player=options?.role==='player';
+  actions.hidden = player || !mobileActions.matches || !available;
+  hostEntry.hidden = !available || (mobileActions.matches && !player);
   if (available) {
     const href = '/t/' + LIVE_KEY + '/host' +
-      (miniLaunch && window.Telegram?.WebApp?.initData ? '?mini' : '#' + encodeURIComponent(hostKey));
+      (miniLaunch && window.Telegram?.WebApp?.initData ? '?mini' : hostKey?'#'+encodeURIComponent(hostKey):'');
     hostEntry.href = $('host-mobile').href = href;
+    hostEntry.lastChild.textContent=player?'Пульт':'Пульт хоста';
   }
   if (actions.hidden) {
     actionDialog.close();
@@ -929,11 +948,11 @@ function updateActions() {
 async function refreshActions() {
   const revision = ++controlRevision;
   const init = miniLaunch && window.Telegram?.WebApp?.initData;
-  const options = LIVE_KEY && (hostKey || init) && game?.status === 'live'
+  const options = LIVE_KEY && (hostKey || init || chatName) && game?.status === 'live'
     ? await sendControl({ action: 'options' }).catch(() => null) : null;
   if (revision !== controlRevision) return;
   controlOptions = options;
-  if (options && !init) chatName = options.hostName;
+  if (options?.hostName && !init) chatName = options.hostName;
   updateActions();
 }
 
