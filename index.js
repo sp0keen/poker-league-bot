@@ -3338,6 +3338,10 @@ function eventsLogHtml(events, startedAt, nameById, maxRebuys) {
 }
 
 function protocolTableHtml({ gameNo, startedAt, endedAt, N, buyIn, chipStack, rows, events, nameById, maxRebuys = 2, multiplier = 1 }) {
+  const season = seasonYear(startedAt);
+  const seasonTotals = new Map(
+    getRatingPage('points', 0, -1, season).map(player => [String(player.telegram_id), player.total_points])
+  );
   const title = gameNo ? `🏆 Протокол турнира №${gameNo}` : '🏆 Протокол турнира';
   const dateLine = endedAt
     ? `${fmtDate(startedAt)}, ${fmtTime(startedAt)}–${fmtTime(endedAt)}`
@@ -3370,6 +3374,8 @@ function protocolTableHtml({ gameNo, startedAt, endedAt, N, buyIn, chipStack, ro
       const prize = prizeForPlace(r.place, bank, N);
       const player = getPlayerByTelegramId(r.telegramId);
       const careerTotal = player ? player.total_points : r.total;
+      const seasonTotal = seasonTotals.get(String(r.telegramId)) ?? 0;
+      const displayedTotal = gameNo == null ? seasonTotal + r.total : seasonTotal;
       const pointsSign = r.total > 0 ? '+' : '';
       const rankDelta = r.rankDelta;
       const rankLabel = rankDelta == null ? '—' : rankDelta > 0 ? `▲${rankDelta}` : rankDelta < 0 ? `▼${Math.abs(rankDelta)}` : '0';
@@ -3377,7 +3383,7 @@ function protocolTableHtml({ gameNo, startedAt, endedAt, N, buyIn, chipStack, ro
       const cells = [
         `<td>${medal}</td>`,
         `<td>${levelBadgeShort(careerTotal)} ${playerLink(r.telegramId, r.name)}${title ? ' ' + title.emoji : ''}</td>`,
-        `<td><b>${pointsSign}${r.total}</b> (${careerTotal})</td>`,
+        `<td><b>${pointsSign}${r.total}</b> (${displayedTotal})</td>`,
         `<td>${buyIn ? `${prize} ₽` : prize}</td>`,
         `<td>${rankLabel}</td>`,
         `<td>${r.rebuys}/${maxRebuys}</td>`,
