@@ -9,6 +9,13 @@
   --gold: #ffcf74;
   --green: #64e6bc;
   --red: #ff929f;
+  --control: #142448;
+  --control-active: #214787;
+  --control-border: #609aff;
+  --surface: linear-gradient(125deg, #101f40, #0b1730);
+  --surface-shadow: inset 0 1px #ffffff08, 0 12px 40px #0002;
+  --focus-surface: radial-gradient(ellipse 64% 94% at 54% 40%, #1c52c0a6, transparent), #10275c;
+  --focus-border: #608fe575;
   --gap: 1.15rem;
   --pad: 1.45rem;
   font: clamp(12px, min(.88vw, 1.59vh), 32px)/1.35 'Segoe UI', system-ui, sans-serif;
@@ -88,7 +95,7 @@ button, input {
   color: white;
   border-radius: .82rem;
   border: 1px solid var(--border);
-  background: #142448;
+  background: var(--control);
   min-height: max(44px, 2.85rem);
 }
 button {
@@ -99,14 +106,14 @@ button {
 }
 .controls button { width: max(44px, 2.85rem); padding: 0 }
 button svg { width: max(20px, 1.35rem); height: max(20px, 1.35rem) }
-button:hover, button[aria-expanded=true], button[aria-pressed=true] { background: #214787; border-color: #609aff }
+button:hover, button[aria-expanded=true], button[aria-pressed=true] { background: var(--control-active); border-color: var(--control-border) }
 button:active { background: #3367ba }
 :focus-visible { outline: 3px solid var(--blue); outline-offset: 3px }
 .panel {
-  background: linear-gradient(125deg, #101f40, #0b1730);
+  background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 1.5rem;
-  box-shadow: inset 0 1px #ffffff08, 0 12px 40px #0002;
+  box-shadow: var(--surface-shadow);
   min-width: 0;
   min-height: 0;
   padding: var(--pad);
@@ -170,8 +177,8 @@ td { border-top: 1px solid var(--line); color: var(--text-2) }
   text-align: center;
   padding: 0;
   overflow: hidden;
-  background: radial-gradient(ellipse 64% 94% at 54% 40%, #1c52c0a6, transparent), #10275c;
-  border-color: #608fe575;
+  background: var(--focus-surface);
+  border-color: var(--focus-border);
 }
 .countdown, .stakes, .level-timer {
   display: flex; flex: 1;

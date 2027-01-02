@@ -9,6 +9,16 @@
   --gold: #ffda8b;
   --green: #71edc6;
   --red: #ff98a3;
+  --control: #102f43;
+  --control-active: #155979;
+  --control-border: #67b7d0;
+  --surface: linear-gradient(125deg, #102d43ed, #071b2ee0);
+  --surface-shadow: inset 0 1px #d4f4ff1c, 0 10px 32px #0002;
+  --focus-border: #91e6f875;
+  --focus-surface: radial-gradient(ellipse 75% 65% at 20% 5%, #24d6ac52, transparent),
+    radial-gradient(ellipse 75% 65% at 87% 35%, #5761ce60, transparent),
+    linear-gradient(145deg, #16699187, #0d568335 53%, transparent 85%),
+    url("../img/winter-preview.png") center bottom / 110% 100% no-repeat, var(--bg);
   --forest: url("../img/winter-preview.png") center / cover no-repeat;
 }
 body {
@@ -84,15 +94,7 @@ body {
   transform: rotate(-15deg);
   filter: drop-shadow(0 2px 2px #00172c77);
 }
-button, input { background: #102f43 }
-button:hover, button[aria-expanded=true], button[aria-pressed=true], .chat-form button {
-  background: #155979;
-  border-color: #67b7d0;
-}
-.panel {
-  background: linear-gradient(125deg, #102d43ed, #071b2ee0);
-  box-shadow: inset 0 1px #d4f4ff1c, 0 10px 32px #0002;
-}
+.chat-form button { background: var(--control-active); border-color: var(--control-border) }
 .fund {
   background: radial-gradient(ellipse at 82% 30%, #267787aa, transparent 62%),
     linear-gradient(115deg, #102737, #11455acf);
@@ -107,11 +109,8 @@ button:hover, button[aria-expanded=true], button[aria-pressed=true], .chat-form 
 .levelcard, .levelcard.finished {
   isolation: isolate;
   position: relative;
-  background: radial-gradient(ellipse 75% 65% at 20% 5%, #24d6ac52, transparent),
-    radial-gradient(ellipse 75% 65% at 87% 35%, #5761ce60, transparent),
-    linear-gradient(145deg, #16699187, #0d568335 53%, transparent 85%),
-    url("../img/winter-preview.png") center bottom / 110% 100% no-repeat, var(--bg);
-  border-color: #91e6f875;
+  background: var(--focus-surface);
+  border-color: var(--focus-border);
 }
 .levelcard::before {
   content: "";
