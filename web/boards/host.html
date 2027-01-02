@@ -1736,7 +1736,7 @@
           `<div class="split turn"><div><div class="row"><span class="who">${names[i]}</span><span class="label">${position(g, i) === 'D' ? 'BTN' : position(g, i)}</span></div><div class="next">${q.length ? 'Далее ' + q.map((k) => names[k]).join(ico('chevron')) : 'Завершает круг'}</div></div><div style="text-align:right"><div class="time" style="justify-content:end">${ico('timer')}<span id="clock"></span></div><div class="next" style="justify-content:end">Стек ${fmt(g.stack[i])}</div></div></div>
           <div class="history-row">${hint()}${u}</div>
           <div class="sizes host-quick">${sizes}${btn('custom','Ещё','soft',!o.raise)}</div>
-          <div id="pad" class="pad">${btn('fold','Пас','fold',!o.due)}${btn('call',call,'call')}</div>`;
+          <div id="pad" class="pad">${btn('fold','Пас','fold')}${btn('call',call,'call')}</div>`;
 
         clock();
       }
@@ -1770,7 +1770,6 @@
       function act(type, to) {
         if (paused() || g.stage !== 'play') return;
         const o = options(g);
-        if (type === 'fold' && !o.due) return;
         if (type === 'raise' && to === o.max) type = 'all';
         const m = type === 'call' ? { type, check: !o.due } : type === 'raise' ? { type, to } : { type };
         const h = { ...hand, moves: [...hand.moves, ...skip, m] };
@@ -1833,7 +1832,7 @@
           `<p>${streets[r.street]} · действие №${j + 1}</p>
   ${r.due ? wide('insert', 'Вставить пас перед ходом', 'primary') : wide('insert', 'Вставить чек перед ходом', 'primary')}
   <p>Вставка сдвинет этот ход и следующие по очереди. Перед сохранением увидишь результат.</p>
-  ${row(btn('replaceFold', 'Пас', 'soft', !r.due), btn('replaceCall', r.due ? 'Колл' : 'Чек'), btn('replaceRaise', 'Сумма', 'soft', !o.raise))}
+  ${row(btn('replaceFold', 'Пас', 'soft'), btn('replaceCall', r.due ? 'Колл' : 'Чек'), btn('replaceRaise', 'Сумма', 'soft', !o.raise))}
   ${wide('remove', 'Удалить действие')}${wide('cut', 'Откатить до этого хода')}${wide('history', 'Вся история')}`
         );
       }

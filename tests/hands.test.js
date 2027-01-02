@@ -56,6 +56,19 @@ test('dead positions follow the eliminated blinds and BB advances to the next li
   }
 });
 
+test('a player may fold after a check without adding chips', () => {
+  const s = fixture(3);
+  table.update(s, begin(s));
+  const check = {type:'call', check:true};
+  table.update(s, {type:'moves', moves:[call, call, check, check, fold]});
+  const h = s.tracker.hand;
+  const g = handEngine(h).replay(h);
+  assert.equal(g.fold[2], true);
+  assert.equal(g.actor, 0);
+  assert.equal(g.paid[2], 20);
+  assert.equal(g.stat[2][1], 0);
+});
+
 test('BB ante counts in pot and post-flop sizing but not in call, VPIP or raise size', () => {
   const h = hand([2000, 2000, 2000, 2000]);
   const e = handEngine(h),

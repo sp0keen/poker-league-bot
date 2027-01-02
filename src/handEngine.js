@@ -106,6 +106,11 @@ function handEngine({ start: stacks, level: { sb: small, bb: BB, ante = 0 }, uni
         continue;
       }
       const prev = parts.at(-1);
+      // A voluntary fold can leave a side pot with no eligible players.
+      if (!eligible.length && prev) {
+        prev.value += value;
+        continue;
+      }
       if (prev && prev.eligible.join() === eligible.join()) {
         prev.value += value;
         prev.members = [...new Set([...prev.members, ...members])];
@@ -204,7 +209,6 @@ function handEngine({ start: stacks, level: { sb: small, bb: BB, ante = 0 }, uni
     if (!g.street && g.raises === 1 && raise && i !== g.raiser) st[4] = 1;
     if (g.street === 1 && i === g.raiser && !g.high && raise) st[6] = 1;
     if (m.type === 'fold') {
-      if (!due) throw Error('Здесь доступен чек');
       g.fold[i] = true;
       title = label = 'Пас';
     } else if (m.type === 'call' || (m.type === 'all' && !aggressive)) {
